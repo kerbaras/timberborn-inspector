@@ -5,7 +5,7 @@ const CATEGORY_RULES: [RegExp, EntityCategory][] = [
   [/StartingLocation/i, 'start'],
   [/Dynamite|Detonat|Explosive|UnstableCore/i, 'explosive'],
   [/^Ruin|Relic|UndergroundRuins|AncientAquiferDrill/i, 'ruin'],
-  [/^(Thorns|Blockage|NaturalOverhang|Slope|NaturalDam)/i, 'terrain'],
+  [/^(Thorns|Blockage|NaturalOverhang|Slope|NaturalDam|GeothermalField)/i, 'terrain'],
   [/^(Timer|Chronometer|Relay|Lever|Memory|Indicator|Counter|Speaker|HttpAdapter|HttpLever|\w*Sensor|\w*Gauge)\b/i, 'automation'],
   [/Bush|Spadderdock|Cattail|Carrot|Sunflower|Succulent|Dandelion|Potato|Wheat|Cassava|Corn|Eggplant|Soybean|Canola|Algae|Mushroom|Kohlrabi|Lily|Reed/i, 'bush'],
   [/^(Pine|Birch|Oak|Maple|ChestnutTree|Mangrove|Tree)|Tree$/i, 'tree'],

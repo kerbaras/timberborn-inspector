@@ -14,7 +14,7 @@ interface ValidateInput {
 }
 
 /** Grounded-object checks only make sense for things that sit on terrain. */
-const GROUNDED = new Set(['tree', 'bush', 'ruin', 'start', 'storage', 'water', 'terrain']);
+const GROUNDED = new Set(['tree', 'bush', 'ruin', 'start', 'storage', 'water']);
 /** Placed in or under the terrain on purpose. */
 const UNDERGROUND = /Aquifer|Underground/i;
 
