@@ -200,7 +200,7 @@ export class MapViewer {
       evaporation: new THREE.Color(0xff9a1e),
     };
     const c = new THREE.Color();
-    const maxZ = Math.max(1, ...Array.from(map.surface));
+    const maxZ = map.surface.reduce((m, h) => Math.max(m, h), 1);
     for (let f = 0; f < this.faceColumn.length; f++) {
       const t = this.faceZ[f] / maxZ;
       if (t < 0.5) c.lerpColors(low, mid, t * 2);
