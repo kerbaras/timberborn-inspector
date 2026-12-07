@@ -136,7 +136,7 @@ function timeLabel(path: string) {
 
 /** A timestamp in the past is overdue only when it is a deadline, not a record of something that already happened. */
 function isOverdue(t: TimeField) {
-  return t.kind === 'timestamp' && !/(^|\.)Last[A-Z][^.]*$/.test(t.path) && !!map?.clock && t.value < map.clock.days;
+  return t.kind === 'timestamp' && !isRecord(t) && !!map?.clock && t.value < map.clock.days;
 }
 
 function fmtDays(v: number) {
@@ -149,7 +149,13 @@ function fieldText(t: TimeField) {
   if (t.kind === 'hourOfDay') return `${String(Math.floor(t.value)).padStart(2, '0')}:${String(Math.round((t.value % 1) * 60)).padStart(2, '0')} each day`;
   if (t.kind === 'cycles') return `${fmt(t.value)} cycle${t.value === 1 ? '' : 's'}`;
   if (t.kind === 'duration') return fmtDays(t.value);
+  if (t.value === 0 && isRecord(t)) return 'never';
   return timeText(t.value);
+}
+
+/** A `Last…` timestamp records when something last happened rather than a deadline. */
+function isRecord(t: TimeField) {
+  return /(^|\.)Last[A-Z][^.]*$/.test(t.path);
 }
 
 function activation(e: MapEntity) {
@@ -175,7 +181,12 @@ function explosiveState(e: MapEntity) {
       live: true,
     };
   }
-  if (det?.IsArmed === true) return { text: 'Armed: it has fired, so the dynamite under it is triggered and explodes on the next tick.', detail: '', live: true };
+  if (det?.IsArmed === true)
+    return {
+      text: 'Armed: its automation signal turned on, which triggers the dynamite it stands on.',
+      detail: 'The game arms a detonator when its input turns on, and arming triggers the dynamite under it with a 1-tick fuse. Select that dynamite to see its state.',
+      live: true,
+    };
   if (d) return { text: 'Not triggered', detail: '', live: false };
   if (det) return { text: 'Not armed', detail: '', live: false };
   return null;

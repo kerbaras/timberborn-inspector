@@ -1,4 +1,5 @@
 import type { Issue, MapEntity } from './types';
+import { isFootprintKnown } from './entities';
 
 interface ValidateInput {
   kind: 'map' | 'save';
@@ -17,6 +18,8 @@ interface ValidateInput {
 const GROUNDED = new Set(['tree', 'bush', 'ruin', 'start', 'storage', 'water']);
 /** Placed in or under the terrain on purpose. */
 const UNDERGROUND = /Aquifer|Underground/i;
+/** Player buildings, the only objects that sit on other buildings. */
+const BUILT = new Set(['building', 'storage']);
 
 export function validate(m: ValidateInput): Issue[] {
   const issues: Issue[] = [];
@@ -69,6 +72,26 @@ export function validate(m: ValidateInput): Issue[] {
   }
   const supported = (x: number, y: number, z: number) =>
     z <= 0 || solid(x, y, z - 1) || occupied.has(((z - 1) * m.depth + y) * m.width + x);
+  // Lowest building of unknown size anchored in each column: it may be taller and wider than assumed.
+  const lowestAnchor = new Map<number, number>();
+  for (const e of m.entities) {
+    const p = e.position;
+    if (!p || !BUILT.has(e.category) || isFootprintKnown(e.template, e.components)) continue;
+    const k = p.y * m.width + p.x;
+    if (!(lowestAnchor.get(k)! <= p.z)) lowestAnchor.set(k, p.z);
+  }
+  const UNKNOWN_REACH = 2;
+  /** Without a saved size the footprint could extend a few blocks in any direction, onto a neighbor of unknown height. */
+  const maybeSupported = (x: number, y: number, z: number) => {
+    for (let dy = -UNKNOWN_REACH; dy <= UNKNOWN_REACH; dy++)
+      for (let dx = -UNKNOWN_REACH; dx <= UNKNOWN_REACH; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.depth) continue;
+        if (supported(nx, ny, z) || lowestAnchor.get(ny * m.width + nx)! < z) return true;
+      }
+    return false;
+  };
 
   for (const e of m.entities) {
     const p = e.position;
@@ -104,7 +127,7 @@ export function validate(m: ValidateInput): Issue[] {
         why: 'It is hidden in the ground, usually because the terrain was raised after placing it.',
         entityId: e.id,
       });
-    } else if (!footprintSupported(p.x, p.y, p.z, fx, fy)) {
+    } else if (!footprintSupported(p.x, p.y, p.z, fx, fy) && (!BUILT.has(e.category) || isFootprintKnown(e.template, e.components) || !maybeSupported(p.x, p.y, p.z))) {
       issues.push({
         severity: 'warning',
         message: `${e.template} at (${p.x}, ${p.y}, ${p.z}) is floating: no terrain below it (ground height there is ${m.surface[p.y * m.width + p.x]}).`,

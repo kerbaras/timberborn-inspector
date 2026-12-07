@@ -210,6 +210,22 @@ describe('1.1 maps and older formats', () => {
     );
     expect(map.issues.filter((i) => i.entityId === 't')).toEqual([]);
   });
+
+  it('does not call a building of unknown size floating when a neighbor below may hold it up', () => {
+    const map = parseTimber(
+      timber({
+        Singletons: { MapSize: { Size: { X: 16, Y: 16 } }, TerrainMap: { Voxels: { Array: flatVoxels(16, 16, 1) } } },
+        Entities: [
+          { Id: 's', Template: 'StartingLocation', Components: { BlockObject: { Coordinates: { X: 11, Y: 12, Z: 1 } } } },
+          { Id: 'lodge', Template: 'MysteryLodge.Folktails', Components: { BlockObject: { Coordinates: { X: 2, Y: 2, Z: 1 } }, Constructible: {} } },
+          { Id: 'w', Template: 'MysteryWarehouse.Folktails', Components: { BlockObject: { Coordinates: { X: 3, Y: 2, Z: 3 } } } },
+          { Id: 'far', Template: 'MysteryWarehouse.Folktails', Components: { BlockObject: { Coordinates: { X: 12, Y: 12, Z: 3 } } } },
+        ],
+      }),
+    );
+    const floating = map.issues.filter((i) => /floating/.test(i.message)).map((i) => i.entityId);
+    expect(floating).toEqual(['far']);
+  });
 });
 
 describe('save timers', () => {
