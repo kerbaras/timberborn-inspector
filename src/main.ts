@@ -521,7 +521,7 @@ window.addEventListener('drop', (e) => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') select(null);
-  if (e.key === 'f' && !(e.target instanceof HTMLInputElement)) viewer?.frame();
+  if (e.key === 'f' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)) viewer?.frame();
 });
 
 loadSample();

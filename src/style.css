@@ -19,7 +19,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 #app {
   height: 100%;
   display: grid;
-  grid-template: 'head head head' 48px 'left stage right' 1fr / 300px 1fr 360px;
+  grid-template: 'head head head' 48px 'left stage right' 1fr / 300px minmax(320px, 1fr) 360px;
 }
 header {
   grid-area: head;
@@ -115,7 +115,7 @@ input[type='search'] { width: 100%; padding: 6px 8px; background: var(--panel-2)
 code { background: var(--panel-2); padding: 0 4px; border-radius: 3px; font-size: 12px; }
 dt[title] { text-decoration: underline dotted; cursor: help; }
 .list li.timer.off .when { opacity: 0.7; }
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   html, body { overflow: auto; }
   #app { height: auto; grid-template: 'head' auto 'stage' 60vh 'right' auto 'left' auto / 1fr; }
   header { flex-wrap: wrap; padding: 8px 12px; }

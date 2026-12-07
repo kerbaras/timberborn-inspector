@@ -72,6 +72,9 @@ export class MapViewer {
   private faceTop = new Uint8Array(0);
   private instanced = new Map<EntityCategory, { mesh: THREE.InstancedMesh; entities: MapEntity[] }>();
   private highlight: THREE.LineSegments;
+  private selectedEntity: MapEntity | null = null;
+  /** Render only while something may be changing, so an idle view costs nothing. */
+  private renderUntil = 0;
   private map: TimberMap | null = null;
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -111,10 +114,25 @@ export class MapViewer {
     el.addEventListener('pointerup', (e) => {
       if (Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) < 5) this.handleClick(e);
     });
+    const wake = () => this.invalidate();
+    for (const ev of ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'change', 'click']) window.addEventListener(ev, wake, { passive: true });
+    this.controls.addEventListener('change', () => {
+      const m = this.map;
+      if (m) {
+        const t = this.controls.target;
+        t.set(Math.min(Math.max(t.x, 0), m.width), Math.min(Math.max(t.y, 0), m.layers), Math.min(Math.max(t.z, 0), m.depth));
+      }
+      wake();
+    });
     this.renderer.setAnimationLoop(() => {
-      this.controls.update();
+      const moved = this.controls.update();
+      if (!moved && performance.now() > this.renderUntil) return;
       this.renderer.render(this.scene, this.camera);
     });
+  }
+
+  invalidate(ms = 600) {
+    this.renderUntil = Math.max(this.renderUntil, performance.now() + ms);
   }
 
   private resize() {
@@ -156,8 +174,12 @@ export class MapViewer {
     const size = Math.max(map.width, map.depth);
     const center = new THREE.Vector3(map.width / 2, 6, map.depth / 2);
     this.controls.target.copy(center);
+    this.controls.minDistance = 3;
+    this.controls.maxDistance = size * 2.5;
     this.camera.position.set(center.x, size * 0.75, center.z + size * 0.85);
     this.controls.update();
+    this.renderer.setPixelRatio(map.width * map.depth > 128 * 128 ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.invalidate();
   }
 
   private buildTerrain(map: TimberMap) {
@@ -307,6 +329,8 @@ export class MapViewer {
   setCategoryVisible(cat: EntityCategory, visible: boolean) {
     const g = this.instanced.get(cat);
     if (g) g.mesh.visible = visible;
+    if (this.selectedEntity?.category === cat) this.highlight.visible = visible;
+    this.invalidate();
   }
 
   setWaterVisible(visible: boolean) {
@@ -314,6 +338,8 @@ export class MapViewer {
   }
 
   select(entity: MapEntity | null, focus = false) {
+    this.selectedEntity = entity;
+    this.invalidate();
     if (!entity?.position) {
       this.highlight.visible = false;
       return;
