@@ -120,7 +120,10 @@ export class MapViewer {
       const m = this.map;
       if (m) {
         const t = this.controls.target;
-        t.set(Math.min(Math.max(t.x, 0), m.width), Math.min(Math.max(t.y, 0), m.layers), Math.min(Math.max(t.z, 0), m.depth));
+        const clamp = (v: number, hi: number) => Math.min(Math.max(v, 0), hi);
+        const shift = new THREE.Vector3(clamp(t.x, m.width) - t.x, clamp(t.y, m.layers) - t.y, clamp(t.z, m.depth) - t.z);
+        t.add(shift);
+        this.camera.position.add(shift);
       }
       wake();
     });
