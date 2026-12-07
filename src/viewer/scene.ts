@@ -122,7 +122,15 @@ export class MapViewer {
 
   load(map: TimberMap, mode: ColorMode) {
     this.map = map;
+    this.root.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      }
+    });
     this.root.clear();
+    this.terrain = null;
+    this.water = null;
     this.instanced.clear();
     this.highlight.visible = false;
     this.buildTerrain(map);
