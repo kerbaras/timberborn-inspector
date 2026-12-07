@@ -293,7 +293,7 @@ function renderLeft() {
     <section class="grow">
       <h3>Objects</h3>
       <input id="filter" type="search" placeholder="Name, id, field, x,y or field:value" value="${esc(filter)}"
-        title="Examples: WaterSource · 40, 123 · strength:0 · detonation" />
+        title="Examples: WaterSource · 40, 123 · specifiedstrength:0 · detonation" />
       <ul class="list" id="entity-list"></ul>
     </section>
   `;
@@ -426,7 +426,7 @@ function renderRight(entity: MapEntity | null, column: ColumnInfo | null) {
         <ol class="start">
           <li><b>Open .timber</b> above, or drop your map anywhere. The sample map is loaded now.</li>
           <li>Check <b>Issues</b> on the left for problems the inspector found.</li>
-          <li>Pick a layer such as <b>Water sources</b>, or search <code>40, 123</code> or <code>strength:0</code>, then click a row to see its properties.</li>
+          <li>Pick a layer such as <b>Water sources</b>, or search <code>40, 123</code> or <code>specifiedstrength:0</code>, then click a row to see its properties.</li>
         </ol>
         <p class="muted">Drag to orbit, right-drag to pan, scroll to zoom, F to fit, Esc to clear.</p></section>
       <section><h3>Metadata</h3><div class="tree">${jsonTree(map.metadata, map.kind === 'save' ? 'save_metadata.json' : 'map_metadata.json', true)}</div></section>
