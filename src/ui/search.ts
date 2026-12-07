@@ -53,11 +53,15 @@ export function entityMatcher(query: string): (e: MapEntity) => boolean {
     const [x, y, z] = coords.slice(1).map((v) => (v === undefined ? undefined : Number(v)));
     return (e) => covers(e, x!, y!, z);
   }
+  const plain = (e: MapEntity) =>
+    e.template.toLowerCase().includes(q) ||
+    e.id.toLowerCase().includes(q) ||
+    Object.keys(e.components).some((k) => k.toLowerCase().includes(q)) ||
+    leaves(e).some(([path]) => path.includes(q));
   const field = FIELD.exec(q);
   if (field) {
     const [, key, wanted] = field;
-    return (e) => leaves(e).some(([path, v]) => path.includes(key) && valueMatches(v, wanted.trim()));
+    return (e) => leaves(e).some(([path, v]) => path.includes(key) && valueMatches(v, wanted.trim())) || plain(e);
   }
-  return (e) =>
-    e.template.toLowerCase().includes(q) || e.id.toLowerCase().includes(q) || leaves(e).some(([path]) => path.includes(q));
+  return plain;
 }
