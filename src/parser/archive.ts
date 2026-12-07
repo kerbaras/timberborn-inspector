@@ -10,6 +10,10 @@ export interface TimberArchive {
 const ZIP_MAGIC = [0x50, 0x4b];
 
 /** Opens a `.timber` zip, or a bare `world.json`, into its parsed members. */
+/** Only these entries are expanded; anything else in the zip is skipped. */
+const WANTED = /^(world\.json|map_metadata\.json|version\.txt|.*\.(jpe?g|png))$/;
+const MAX_ENTRY_BYTES = 512 * 2 ** 20;
+
 export function readArchive(bytes: Uint8Array): TimberArchive {
   if (bytes[0] !== ZIP_MAGIC[0] || bytes[1] !== ZIP_MAGIC[1]) {
     const text = strFromU8(bytes).replace(/^\uFEFF/, '');
@@ -18,7 +22,16 @@ export function readArchive(bytes: Uint8Array): TimberArchive {
     }
     throw new Error('Not a .timber file: expected a zip archive or a world.json.');
   }
-  const files = unzipSync(bytes);
+  const files = unzipSync(bytes, {
+    filter: (f) => {
+      const base = f.name.split('/').pop()?.toLowerCase() ?? '';
+      if (!WANTED.test(base)) return false;
+      if (f.originalSize > MAX_ENTRY_BYTES) {
+        throw new Error(`${f.name} would expand to ${Math.round(f.originalSize / 2 ** 20)} MB, more than the ${MAX_ENTRY_BYTES / 2 ** 20} MB limit.`);
+      }
+      return true;
+    },
+  });
   const find = (name: string) => {
     const key = Object.keys(files).find((k) => k.split('/').pop()?.toLowerCase() === name);
     return key ? files[key] : undefined;
