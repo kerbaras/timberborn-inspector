@@ -41,7 +41,7 @@ export function readArchive(bytes: Uint8Array, depth = 0): TimberArchive {
     // Map downloads (mod.io, Steam) often wrap the .timber in another zip.
     const inner = Object.keys(files).find((k) => k.toLowerCase().endsWith('.timber'));
     if (inner && depth < 2) return readArchive(files[inner], depth + 1);
-    throw new Error('The archive has no world.json.');
+    throw new Error('The archive has no world.json and no .timber map inside.');
   }
   const meta = find('map_metadata.json') ?? find('save_metadata.json');
   const version = find('version.txt');

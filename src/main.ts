@@ -495,7 +495,9 @@ $('#open').addEventListener('keydown', (e) => {
   }
 });
 $<HTMLInputElement>('#file').onchange = (e) => {
-  const file = (e.target as HTMLInputElement).files?.[0];
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
   if (file) loadFile(file);
 };
 $('#sample').onclick = () => loadSample();
