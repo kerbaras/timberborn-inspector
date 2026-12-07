@@ -13,12 +13,15 @@ export type EntityCategory =
   | 'explosive'
   | 'storage'
   | 'building'
+  | 'terrain'
   | 'other';
 
 export interface TimeField {
   /** Dotted path inside the entity's Components, e.g. `Dynamite.DetonationTime`. */
   path: string;
   value: number;
+  /** A point on the game clock, a span of game days, or a count of cycles. */
+  kind: 'timestamp' | 'duration' | 'cycles';
 }
 
 export interface MapEntity {
@@ -51,6 +54,8 @@ export type IssueSeverity = 'error' | 'warning' | 'info';
 export interface Issue {
   severity: IssueSeverity;
   message: string;
+  /** One line on why it matters, for the issues panel. */
+  why?: string;
   entityId?: string;
 }
 

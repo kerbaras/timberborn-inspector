@@ -19,6 +19,7 @@ const CATEGORY_STYLE: Record<EntityCategory, { color: number; shape: 'cone' | 's
   explosive: { color: 0xff3b30, shape: 'box' },
   storage: { color: 0xe58a2b, shape: 'box' },
   building: { color: 0xf0f0f0, shape: 'box' },
+  terrain: { color: 0x7d6a55, shape: 'box' },
   other: { color: 0xd0d0d0, shape: 'box' },
 };
 
@@ -48,6 +49,14 @@ function shapeGeometry(shape: string): THREE.BufferGeometry {
       return new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   }
 }
+
+export const HEIGHT_COLORS = ['#5a4630', '#6f9a4a', '#d8d2b0'];
+export const OVERLAY_COLORS: Record<OverlayKey, string> = {
+  water: '#1e7bff',
+  moisture: '#19c2a0',
+  contamination: '#c23cff',
+  evaporation: '#ff9a1e',
+};
 
 export class MapViewer {
   readonly renderer: THREE.WebGLRenderer;
@@ -198,15 +207,8 @@ export class MapViewer {
     if (!map || !this.terrain) return;
     const attr = this.terrain.geometry.getAttribute('color') as THREE.BufferAttribute;
     const overlay = mode === 'height' ? undefined : map.overlays[mode];
-    const low = new THREE.Color(0x5a4630);
-    const mid = new THREE.Color(0x6f9a4a);
-    const high = new THREE.Color(0xd8d2b0);
-    const ramp: Record<string, THREE.Color> = {
-      water: new THREE.Color(0x1e7bff),
-      moisture: new THREE.Color(0x19c2a0),
-      contamination: new THREE.Color(0xc23cff),
-      evaporation: new THREE.Color(0xff9a1e),
-    };
+    const [low, mid, high] = HEIGHT_COLORS.map((h) => new THREE.Color(h));
+    const ramp = new THREE.Color(overlay ? OVERLAY_COLORS[overlay.key] : 0);
     const c = new THREE.Color();
     const maxZ = map.surface.reduce((m, h) => Math.max(m, h), 1);
     for (let f = 0; f < this.faceColumn.length; f++) {
@@ -218,7 +220,7 @@ export class MapViewer {
         c.lerp(new THREE.Color(0x777777), 0.55);
         const v = overlay.values[this.faceColumn[f]];
         if (this.faceTop[f] && v > 0 && overlay.max > 0) {
-          c.lerp(ramp[mode], 0.35 + 0.65 * Math.min(1, v / overlay.max));
+          c.lerp(ramp, 0.35 + 0.65 * Math.min(1, v / overlay.max));
         }
       }
       for (let i = 0; i < 6; i++) attr.setXYZ(f * 6 + i, c.r, c.g, c.b);

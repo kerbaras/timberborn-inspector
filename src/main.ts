@@ -1,8 +1,9 @@
 import './style.css';
 import { formatGameDays, formatRelative, parseTimber } from './parser';
-import type { EntityCategory, MapEntity, OverlayKey, TimberMap } from './parser';
+import type { EntityCategory, Issue, MapEntity, OverlayKey, TimberMap } from './parser';
 import { esc, fmt, jsonTree } from './ui/dom';
-import { CATEGORY_COLORS, MapViewer } from './viewer/scene';
+import { entityMatcher } from './ui/search';
+import { CATEGORY_COLORS, HEIGHT_COLORS, MapViewer, OVERLAY_COLORS } from './viewer/scene';
 import type { ColorMode, ColumnInfo } from './viewer/scene';
 
 const SAMPLE_URL = `${import.meta.env.BASE_URL}samples/practice-valley.timber`;
@@ -12,13 +13,17 @@ const CATEGORY_LABELS: Record<EntityCategory, string> = {
   explosive: 'Explosives',
   storage: 'Storage',
   building: 'Buildings',
-  ruin: 'Ruins',
+  ruin: 'Ruins & relics',
+  terrain: 'Terrain objects',
   tree: 'Trees',
-  bush: 'Bushes',
+  bush: 'Bushes & plants',
   other: 'Other',
 };
 const CATEGORY_ORDER = Object.keys(CATEGORY_LABELS) as EntityCategory[];
 const LIST_LIMIT = 250;
+const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 };
+const GROUND_HINT = 'Height of the first empty block above the ground, in blocks.';
+const OVERLAY_KEYS: OverlayKey[] = ['water', 'moisture', 'contamination', 'evaporation'];
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -55,6 +60,9 @@ let map: TimberMap | null = null;
 let selected: MapEntity | null = null;
 let colorMode: ColorMode = 'height';
 let filter = '';
+let sortedIssues: Issue[] = [];
+let activeIssue = -1;
+const issueStep = new Map<number, number>();
 const hidden = new Set<EntityCategory>();
 
 function showStatus(text: string | null, error = false) {
@@ -71,7 +79,10 @@ async function loadBytes(bytes: Uint8Array, name: string) {
     const parsed = parseTimber(bytes, name);
     map = parsed;
     selected = null;
-    if (colorMode !== 'height' && !parsed.overlays[colorMode]) colorMode = 'height';
+    colorMode = 'height';
+    filter = '';
+    activeIssue = -1;
+    issueStep.clear();
     viewer?.load(parsed, colorMode);
     for (const c of hidden) viewer?.setCategoryVisible(c, false);
     renderLeft();
@@ -101,8 +112,52 @@ function overlayAt(key: OverlayKey, x: number, y: number) {
 
 function timeText(value: number) {
   const parts = [formatGameDays(value)];
-  if (map?.clock) parts.push(formatRelative(value, map.clock.days));
+  if (map?.clock) parts.unshift(formatRelative(value, map.clock.days));
   return parts.join(' · ');
+}
+
+const TIME_LABELS: Record<string, string> = { detonationtime: 'Detonates', detonationtimestamp: 'Detonates' };
+
+function timeLabel(path: string) {
+  const key = path.split('.').pop()!;
+  return TIME_LABELS[key.toLowerCase()] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+}
+
+function isOverdue(value: number) {
+  return !!map?.clock && value < map.clock.days;
+}
+
+function posText(e: MapEntity) {
+  return e.position ? `${e.position.x}, ${e.position.y}, ${e.position.z}` : 'no position';
+}
+
+function specifiedStrength(e: MapEntity) {
+  const v = (e.components.WaterSource as Record<string, unknown> | undefined)?.SpecifiedStrength;
+  return typeof v === 'number' ? v : null;
+}
+
+function issueRow(issue: Issue, index: number) {
+  const copies = issue.entityId ? map!.entities.filter((e) => e.id === issue.entityId) : [];
+  const where =
+    copies.length > 1
+      ? `<span class="muted">${copies.map((e) => `${esc(e.template)} at ${posText(e)}`).join('; ')}. Click again for the next copy.</span>`
+      : '';
+  return `<li class="${issue.severity}${index === activeIssue ? ' active' : ''}" data-issue="${index}" ${issue.entityId ? 'tabindex="0"' : ''}>
+    <b>${issue.severity}</b> ${esc(issue.message)} ${where}${issue.why ? `<span class="why">${esc(issue.why)}</span>` : ''}</li>`;
+}
+
+function legend() {
+  if (!map) return '';
+  if (colorMode === 'height') {
+    const top = map.surface.reduce((m, h) => Math.max(m, h), 1);
+    return `<div class="legend"><span>0</span><i style="background:linear-gradient(90deg,${HEIGHT_COLORS.join(',')})"></i><span>${top}</span></div>
+      <p class="hint">Ground height in blocks.</p>`;
+  }
+  const o = map.overlays[colorMode];
+  if (!o) return '';
+  const min = o.values.reduce((m, v) => Math.min(m, v), Infinity);
+  if (min === o.max) return `<p class="hint">Every column has ${esc(o.label.toLowerCase())} ${fmt(o.max)}, so the map is one colour.</p>`;
+  return `<div class="legend"><span>${fmt(Math.min(0, min))}</span><i style="background:linear-gradient(90deg,#6f6f6f,${OVERLAY_COLORS[colorMode]})"></i><span>${fmt(o.max)}</span></div>`;
 }
 
 function renderLeft() {
@@ -114,7 +169,8 @@ function renderLeft() {
   const timed = m.entities.filter((e) => e.timeFields.length > 0);
   const issueCounts = { error: 0, warning: 0, info: 0 };
   for (const i of m.issues) issueCounts[i.severity]++;
-  const overlayOptions = (['water', 'moisture', 'contamination', 'evaporation'] as OverlayKey[])
+  sortedIssues = [...m.issues].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+  const overlayOptions = OVERLAY_KEYS
     .filter((k) => m.overlays[k])
     .map((k) => `<option value="${k}">${esc(m.overlays[k]!.label)}${m.overlays[k]!.max > 0 ? '' : ' (empty)'}</option>`)
     .join('');
@@ -128,7 +184,7 @@ function renderLeft() {
         <dt>Game version</dt><dd>${esc(m.gameVersion || '—')}</dd>
         <dt>Saved</dt><dd>${esc(m.timestamp ?? '—')}</dd>
         <dt>Terrain format</dt><dd>${esc(m.adapter)}</dd>
-        <dt>Entities</dt><dd>${m.entities.length}</dd>
+        <dt>Objects</dt><dd>${m.entities.length}</dd>
         ${m.clock ? `<dt>Game clock</dt><dd>${esc(formatGameDays(m.clock.days))}</dd>` : ''}
       </dl>
     </section>
@@ -137,6 +193,7 @@ function renderLeft() {
       <label class="row">Color terrain by
         <select id="mode"><option value="height">Height</option>${overlayOptions}</select>
       </label>
+      <div id="legend">${legend()}</div>
       ${
         m.overlays.water && m.overlays.water.max > 0
           ? `<label class="row check"><input type="checkbox" id="water-surface" checked /> Water surface</label>`
@@ -150,21 +207,18 @@ function renderLeft() {
         .join('')}
     </section>
     <section>
-      <h3>Issues <span class="count">${m.issues.length}</span></h3>
+      <h3>Issues ${(['error', 'warning', 'info'] as const)
+        .filter((s) => issueCounts[s])
+        .map((s) => `<span class="pill ${s}">${issueCounts[s]} ${s}${issueCounts[s] > 1 ? 's' : ''}</span>`)
+        .join('')}<span class="count">${m.issues.length}</span></h3>
       ${
         m.issues.length === 0
           ? '<p class="muted">No problems found.</p>'
-          : `<ul class="issues">${m.issues
-              .slice(0, 200)
-              .map(
-                (i) =>
-                  `<li class="${i.severity}" ${i.entityId ? `data-id="${esc(i.entityId)}" tabindex="0"` : ''}><b>${i.severity}</b> ${esc(i.message)}</li>`,
-              )
-              .join('')}</ul>`
+          : `<ul class="issues">${sortedIssues.slice(0, 200).map(issueRow).join('')}</ul>`
       }
     </section>
     <section>
-      <h3>Timers <span class="count">${timed.length}</span></h3>
+      <h3>Timers ${m.clock ? `<span class="muted now">now: ${esc(formatGameDays(m.clock.days))}</span>` : ''}<span class="count">${timed.length}</span></h3>
       ${
         timed.length === 0
           ? `<p class="muted">No timed entities. ${m.kind === 'map' ? 'Map files carry no running timers; detonation times and other countdowns appear in saves.' : ''}</p>`
@@ -172,15 +226,17 @@ function renderLeft() {
               .sort((a, b) => a.timeFields[0].value - b.timeFields[0].value)
               .map(
                 (e) =>
-                  `<li data-id="${esc(e.id)}" tabindex="0"><span class="swatch" style="background:${CATEGORY_COLORS[e.category]}"></span>${esc(e.template)}
-                  <span class="muted">${esc(e.timeFields[0].path.split('.').pop()!)} ${esc(timeText(e.timeFields[0].value))}</span></li>`,
+                  `<li data-id="${esc(e.id)}" tabindex="0" class="timer${isOverdue(e.timeFields[0].value) ? ' overdue' : ''}">
+                  <div><span class="swatch" style="background:${CATEGORY_COLORS[e.category]}"></span>${esc(e.template)} <span class="muted">at ${posText(e)}</span></div>
+                  <div class="when" title="${esc(e.timeFields[0].path)}">${esc(timeLabel(e.timeFields[0].path))} ${esc(timeText(e.timeFields[0].value))}${isOverdue(e.timeFields[0].value) ? ' <b>overdue</b>' : ''}</div></li>`,
               )
               .join('')}</ul>`
       }
     </section>
     <section class="grow">
-      <h3>Entities</h3>
-      <input id="filter" type="search" placeholder="Filter by template, id or component" value="${esc(filter)}" />
+      <h3>Objects</h3>
+      <input id="filter" type="search" placeholder="Name, id, field, x,y or field:value" value="${esc(filter)}"
+        title="Examples: WaterSource · 40, 123 · strength:0 · detonation" />
       <ul class="list" id="entity-list"></ul>
     </section>
   `;
@@ -190,6 +246,7 @@ function renderLeft() {
   $<HTMLSelectElement>('#mode').onchange = (e) => {
     colorMode = (e.target as HTMLSelectElement).value as ColorMode;
     viewer?.applyColors(colorMode);
+    $('#legend').innerHTML = legend();
   };
   document.querySelector<HTMLInputElement>('#water-surface')?.addEventListener('change', (e) => {
     viewer?.setWaterVisible((e.target as HTMLInputElement).checked);
@@ -210,35 +267,34 @@ function renderLeft() {
 
 function renderEntityList() {
   if (!map) return;
-  const q = filter.trim().toLowerCase();
-  const matches = map.entities.filter(
-    (e) =>
-      !q ||
-      e.template.toLowerCase().includes(q) ||
-      e.id.toLowerCase().includes(q) ||
-      Object.keys(e.components).some((c) => c.toLowerCase().includes(q)),
+  const matches = map.entities.filter(entityMatcher(filter));
+  matches.sort(
+    (a, b) =>
+      CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) ||
+      (specifiedStrength(a) ?? 0) - (specifiedStrength(b) ?? 0),
   );
-  matches.sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category));
   $('#entity-list').innerHTML =
     matches
       .slice(0, LIST_LIMIT)
       .map(
         (e) =>
           `<li data-id="${esc(e.id)}" tabindex="0" class="${selected?.id === e.id ? 'active' : ''}"><span class="swatch" style="background:${CATEGORY_COLORS[e.category]}"></span>${esc(e.template)}
-          <span class="muted">${e.position ? `${e.position.x}, ${e.position.y}, ${e.position.z}` : ''}</span></li>`,
+          <span class="muted">${e.position ? posText(e) : ''}${specifiedStrength(e) !== null ? ` · strength ${fmt(specifiedStrength(e))}` : ''}</span></li>`,
       )
-      .join('') + (matches.length > LIST_LIMIT ? `<li class="muted more">${matches.length - LIST_LIMIT} more; refine the filter</li>` : '');
+      .join('') +
+    (matches.length === 0 ? `<li class="muted more">Nothing matches “${esc(filter)}”.</li>` : '') +
+    (matches.length > LIST_LIMIT ? `<li class="muted more">${matches.length - LIST_LIMIT} more; refine the filter</li>` : '');
 }
 
 function columnFacts(x: number, y: number) {
   if (!map) return '';
   if (x < 0 || y < 0 || x >= map.width || y >= map.depth) return '<p class="muted">Outside the map.</p>';
-  const rows: [string, string][] = [['Terrain top (first air voxel)', String(map.surface[y * map.width + x])]];
-  for (const key of ['water', 'moisture', 'contamination', 'evaporation'] as OverlayKey[]) {
+  const rows: [string, string][] = [['Ground height', String(map.surface[y * map.width + x])]];
+  for (const key of OVERLAY_KEYS) {
     const v = overlayAt(key, x, y);
     if (v !== undefined) rows.push([map.overlays[key]!.label, fmt(v)]);
   }
-  return `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+  return `<dl class="kv">${rows.map(([k, v]) => `<dt${k === 'Ground height' ? ` title="${GROUND_HINT}"` : ''}>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 }
 
 function waterSourceCard(e: MapEntity) {
@@ -247,8 +303,9 @@ function waterSourceCard(e: MapEntity) {
   const current = Number(ws.CurrentStrength ?? NaN);
   const related = Object.entries(e.components).filter(([k]) => /Water|Contamination|Regulator|Flow/i.test(k) && k !== 'WaterSource');
   return `
-    <div class="card water">
-      <div class="big"><span>Strength</span><b>${Number.isNaN(specified) ? '—' : fmt(specified)}</b></div>
+    <div class="card water${specified === 0 ? ' warn' : ''}">
+      <div class="big"><span>Specified strength</span><b>${Number.isNaN(specified) ? '—' : fmt(specified)}</b></div>
+      ${specified === 0 ? '<p class="warn-line">Specified strength is 0: this source adds no water. Set it in the map editor.</p>' : ''}
       <dl class="kv">
         <dt>Specified strength</dt><dd>${esc(fmt(ws.SpecifiedStrength ?? '—'))}</dd>
         <dt>Current strength</dt><dd>${esc(fmt(ws.CurrentStrength ?? '—'))}</dd>
@@ -278,21 +335,22 @@ function renderRight(entity: MapEntity | null, column: ColumnInfo | null) {
         <dl class="kv">
           <dt>Id</dt><dd class="mono">${esc(entity.id)}</dd>
           <dt>Category</dt><dd>${esc(CATEGORY_LABELS[entity.category])}</dd>
-          <dt>Position (x, y, z)</dt><dd>${p ? `${p.x}, ${p.y}, ${p.z}` : '—'}</dd>
+          <dt title="x and y run across the map like the editor's grid; z is the height in blocks.">Position (x, y, z)</dt><dd>${p ? `${p.x}, ${p.y}, ${p.z}` : '—'}</dd>
           <dt>Orientation</dt><dd>${entity.orientation}°</dd>
-          <dt>Footprint</dt><dd>${entity.footprint.x} × ${entity.footprint.y} × ${entity.footprint.z}</dd>
+          <dt>Size (x × y × height)</dt><dd>${entity.footprint.x} × ${entity.footprint.y} × ${entity.footprint.z}</dd>
         </dl>
+        <p class="hint">z is height: the block the object stands in, one above the ground.</p>
       </section>
       ${entity.category === 'water' ? `<section><h3>Water source</h3>${waterSourceCard(entity)}</section>` : ''}
       ${
         entity.timeFields.length
           ? `<section><h3>Timers</h3><dl class="kv">${entity.timeFields
-              .map((t) => `<dt>${esc(t.path)}</dt><dd>${esc(fmt(t.value))}<br><span class="muted">${esc(timeText(t.value))}</span></dd>`)
+              .map((t) => `<dt title="${esc(t.path)}">${esc(timeLabel(t.path))}</dt><dd class="${isOverdue(t.value) ? 'overdue' : ''}">${esc(timeText(t.value))}${isOverdue(t.value) ? ' <b>overdue</b>' : ''}<br><span class="muted">${esc(fmt(t.value))} days</span></dd>`)
               .join('')}</dl><p class="hint">Times are game days since the start of the game (fractional part is the time of day).</p></section>`
           : ''
       }
       ${p ? `<section><h3>Column under it</h3>${columnFacts(p.x, p.y)}</section>` : ''}
-      <section><h3>Components <span class="count">${Object.keys(entity.components).length}</span></h3>
+      <section><h3>Components (saved data) <span class="count">${Object.keys(entity.components).length}</span></h3>
         <div class="tree">${Object.entries(entity.components)
           .map(([k, v]) => jsonTree(v, k, true))
           .join('')}</div>
@@ -302,9 +360,15 @@ function renderRight(entity: MapEntity | null, column: ColumnInfo | null) {
       <section><p class="muted">Click an entity in the 3D view or the list to inspect its components.</p></section>`;
   } else {
     el.innerHTML = `
-      <section><h3>Nothing selected</h3><p class="muted">Click an entity in the 3D view or in the list. Drag to orbit, right-drag to pan, scroll to zoom.</p></section>
+      <section><h3>Nothing selected</h3>
+        <ol class="start">
+          <li><b>Open .timber</b> above, or drop your map anywhere. The sample map is loaded now.</li>
+          <li>Check <b>Issues</b> on the left for problems the inspector found.</li>
+          <li>Pick a layer such as <b>Water sources</b>, or search <code>40, 123</code> or <code>strength:0</code>, then click a row to see its properties.</li>
+        </ol>
+        <p class="muted">Drag to orbit, right-drag to pan, scroll to zoom, F to fit, Esc to clear.</p></section>
       <section><h3>Metadata</h3><div class="tree">${jsonTree(map.metadata, 'map_metadata.json', true)}</div></section>
-      <section><h3>Singletons</h3><div class="tree">${Object.entries(map.singletons)
+      <section><h3>World data (singletons)</h3><div class="tree">${Object.entries(map.singletons)
         .map(([k, v]) => jsonTree(v, k))
         .join('')}</div></section>`;
   }
@@ -327,20 +391,37 @@ if (viewer) viewer.onHover = (column, entity) => {
     return;
   }
   const water = overlayAt('water', column.x, column.y);
+  const shown = colorMode !== 'height' && colorMode !== 'water' ? overlayAt(colorMode, column.x, column.y) : undefined;
   el.textContent =
-    `x ${column.x}  y ${column.y}  top ${map.surface[column.y * map.width + column.x]}` +
-    (water ? `  water ${fmt(water)}` : '') +
+    `x ${column.x}  y ${column.y}  ground ${map.surface[column.y * map.width + column.x]}` +
+    (water || colorMode === 'water' ? `  water ${fmt(water ?? 0)}` : '') +
+    (shown !== undefined ? `  ${map.overlays[colorMode as OverlayKey]!.label.toLowerCase()} ${fmt(shown)}` : '') +
     (entity ? `  ·  ${entity.template}` : '');
 };
 
 $('#left').addEventListener('click', (e) => {
+  if (!map) return;
+  const issueLi = (e.target as HTMLElement).closest<HTMLElement>('[data-issue]');
+  if (issueLi) {
+    const index = Number(issueLi.dataset.issue);
+    const issue = sortedIssues[index];
+    activeIssue = index;
+    for (const li of document.querySelectorAll<HTMLElement>('[data-issue]')) li.classList.toggle('active', li === issueLi);
+    const copies = issue.entityId ? map.entities.filter((x) => x.id === issue.entityId) : [];
+    if (copies.length) {
+      const step = issueStep.get(index) ?? 0;
+      issueStep.set(index, step + 1);
+      select(copies[step % copies.length], null, true);
+    }
+    return;
+  }
   const li = (e.target as HTMLElement).closest<HTMLElement>('[data-id]');
-  if (!li || !map) return;
-  const entity = map.entities.find((x) => x.id === li.dataset.id);
+  const entity = li && map.entities.find((x) => x.id === li.dataset.id);
   if (entity) select(entity, null, true);
 });
 $('#left').addEventListener('keydown', (e) => {
-  if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).dataset.id) {
+  const t = e.target as HTMLElement;
+  if ((e.key === 'Enter' || e.key === ' ') && (t.dataset.id || t.dataset.issue)) {
     e.preventDefault();
     (e.target as HTMLElement).click();
   }

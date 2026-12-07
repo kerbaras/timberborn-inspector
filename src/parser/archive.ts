@@ -11,10 +11,10 @@ const ZIP_MAGIC = [0x50, 0x4b];
 
 /** Opens a `.timber` zip, or a bare `world.json`, into its parsed members. */
 /** Only these entries are expanded; anything else in the zip is skipped. */
-const WANTED = /^(world\.json|map_metadata\.json|version\.txt|.*\.(jpe?g|png))$/;
+const WANTED = /^(world\.json|map_metadata\.json|version\.txt|.*\.(jpe?g|png|timber))$/;
 const MAX_ENTRY_BYTES = 512 * 2 ** 20;
 
-export function readArchive(bytes: Uint8Array): TimberArchive {
+export function readArchive(bytes: Uint8Array, depth = 0): TimberArchive {
   if (bytes[0] !== ZIP_MAGIC[0] || bytes[1] !== ZIP_MAGIC[1]) {
     const text = strFromU8(bytes).replace(/^\uFEFF/, '');
     if (text.trimStart().startsWith('{')) {
@@ -37,10 +37,15 @@ export function readArchive(bytes: Uint8Array): TimberArchive {
     return key ? files[key] : undefined;
   };
   const world = find('world.json');
-  if (!world) throw new Error('The archive has no world.json.');
+  if (!world) {
+    // Map downloads (mod.io, Steam) often wrap the .timber in another zip.
+    const inner = Object.keys(files).find((k) => k.toLowerCase().endsWith('.timber'));
+    if (inner && depth < 2) return readArchive(files[inner], depth + 1);
+    throw new Error('The archive has no world.json.');
+  }
   const meta = find('map_metadata.json');
   const version = find('version.txt');
-  const thumb = Object.keys(files).find((k) => /\.(jpe?g|png)$/i.test(k));
+  const thumb = Object.keys(files).find((k) => /thumbnail\.(jpe?g|png)$/i.test(k)) ?? Object.keys(files).find((k) => /\.(jpe?g|png)$/i.test(k));
   return {
     world: JSON.parse(strFromU8(world).replace(/^\uFEFF/, '')),
     metadata: meta ? JSON.parse(strFromU8(meta).replace(/^\uFEFF/, '')) : {},

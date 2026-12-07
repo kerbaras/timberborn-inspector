@@ -1,11 +1,12 @@
 import type { EntityCategory, MapEntity, TimeField, Vec3 } from './types';
 
 const CATEGORY_RULES: [RegExp, EntityCategory][] = [
-  [/WaterSource|Badwater|WaterDump/i, 'water'],
+  [/WaterSource|Badwater|WaterDump|Seep|Aquifer|BadtideDrain/i, 'water'],
   [/StartingLocation/i, 'start'],
-  [/Dynamite|Detonat|Explosive/i, 'explosive'],
-  [/^Ruin/i, 'ruin'],
-  [/Bush|Spadderdock|Cattail/i, 'bush'],
+  [/Dynamite|Detonat|Explosive|UnstableCore/i, 'explosive'],
+  [/^Ruin|Relic|UndergroundRuins|AncientAquiferDrill/i, 'ruin'],
+  [/^(Thorns|Blockage|NaturalOverhang|Slope|NaturalDam)/i, 'terrain'],
+  [/Bush|Spadderdock|Cattail|Carrot|Sunflower|Succulent|Dandelion|Potato|Wheat|Cassava|Corn|Eggplant|Soybean|Canola|Algae|Mushroom|Kohlrabi|Lily|Reed/i, 'bush'],
   [/^(Pine|Birch|Oak|Maple|ChestnutTree|Mangrove|Tree)|Tree$/i, 'tree'],
   [/Warehouse|Tank|Pile|Stockpile/i, 'storage'],
 ];
@@ -18,7 +19,9 @@ const FOOTPRINTS: Record<string, [number, number, number]> = {
   StartingLocation: [1, 1, 1],
 };
 
-const TIME_KEY = /time|timestamp|detonat|delay|countdown|deadline|cooldown|^day|days$|hours?$/i;
+const TIME_KEY = /time|timestamp|detonat|delay|countdown|deadline|cooldown|^day|days|hours?$|^cyclesuntil/i;
+const CYCLES_KEY = /cycles/i;
+const DURATION_KEY = /until|passed|elapsed|left|remaining|duration|delay|cooldown|countdown|^days|days$|hours?$/i;
 const NOT_TIME_KEY = /^(Growth|Progress)$/i;
 
 export function categorize(template: string, components: Record<string, unknown>): EntityCategory {
@@ -32,6 +35,7 @@ export function categorize(template: string, components: Record<string, unknown>
 
 export function parseOrientation(value: unknown): number {
   if (typeof value === 'number') return ((value % 4) + 4) % 4 * 90;
+  if (value && typeof value === 'object' && 'Value' in value) return parseOrientation((value as { Value: unknown }).Value);
   if (typeof value === 'string') {
     const m = /Cw(\d+)/i.exec(value);
     if (m) return Number(m[1]) % 360;
@@ -51,6 +55,8 @@ function footprintFor(template: string, components: Record<string, unknown>) {
   if (known) return { x: known[0], y: known[1], z: known[2] };
   const ruin = /^RuinColumnH(\d+)/.exec(template);
   if (ruin) return { x: 1, y: 1, z: Number(ruin[1]) };
+  const overhang = /^NaturalOverhang(\d+)x(\d+)/.exec(template);
+  if (overhang) return { x: Number(overhang[1]), y: Number(overhang[2]), z: 1 };
   const size = (components.BlockObject as Record<string, unknown> | undefined)?.Size;
   const s = readCoords(size);
   if (s) return { x: s.x, y: s.y, z: s.z || 1 };
@@ -63,7 +69,10 @@ export function findTimeFields(components: Record<string, unknown>): TimeField[]
   const walk = (value: unknown, path: string, key: string, depth: number) => {
     if (depth > 6) return;
     if (typeof value === 'number') {
-      if (TIME_KEY.test(key) && !NOT_TIME_KEY.test(key)) out.push({ path, value });
+      if (TIME_KEY.test(key) && !NOT_TIME_KEY.test(key)) {
+        const kind = CYCLES_KEY.test(key) ? 'cycles' : DURATION_KEY.test(key) ? 'duration' : 'timestamp';
+        out.push({ path, value, kind });
+      }
       return;
     }
     if (Array.isArray(value)) {

@@ -71,9 +71,12 @@ input[type='search'] { width: 100%; padding: 6px 8px; background: var(--panel-2)
 .list li.active { background: #1f3a55; }
 .list li.more { cursor: default; }
 #entity-list { overflow-y: auto; flex: 1; }
-.issues { max-height: 180px; overflow-y: auto; }
+.issues { max-height: 40vh; overflow-y: auto; }
 .issues li { padding: 3px 0 3px 8px; border-left: 2px solid; margin-bottom: 3px; font-size: 12px; }
-.issues li[data-id] { cursor: pointer; }
+.issues li[tabindex] { cursor: pointer; }
+.issues li.active { background: #1f3a55; }
+.issues .why { display: block; color: var(--muted); font-size: 11px; }
+.issues li > .muted { display: block; font-size: 11px; }
 .issues li b { text-transform: uppercase; font-size: 10px; margin-right: 4px; }
 .issues .error { border-color: var(--error); } .issues .error b { color: var(--error); }
 .issues .warning { border-color: var(--warning); } .issues .warning b { color: var(--warning); }
@@ -95,6 +98,22 @@ input[type='search'] { width: 100%; padding: 6px 8px; background: var(--panel-2)
 .status.error { border-color: var(--error); color: var(--error); }
 .hidden { display: none !important; }
 .no-webgl { margin: 40px auto; max-width: 360px; text-align: center; color: var(--muted); }
+.pill { font-size: 10px; text-transform: none; letter-spacing: 0; padding: 0 5px; border-radius: 8px; border: 1px solid; }
+.pill.error { color: var(--error); } .pill.warning { color: var(--warning); } .pill.info { color: var(--info); }
+.now { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.legend { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); margin: 6px 0 2px; }
+.legend i { flex: 1; height: 8px; border-radius: 4px; }
+.list li.timer { display: block; white-space: normal; }
+.list li.timer .when { font-size: 11px; color: var(--muted); padding-left: 17px; }
+.overdue, .list li.timer.overdue .when { color: var(--warning); }
+.overdue b, .when b { text-transform: uppercase; font-size: 10px; }
+.card.water.warn { border-color: var(--warning); }
+.card.water.warn .big b { color: var(--warning); }
+.warn-line { color: var(--warning); margin: 0 0 6px; font-size: 12px; }
+.start { margin: 0 0 8px; padding-left: 18px; }
+.start li { margin-bottom: 4px; }
+code { background: var(--panel-2); padding: 0 4px; border-radius: 3px; font-size: 12px; }
+dt[title] { text-decoration: underline dotted; cursor: help; }
 @media (max-width: 900px) {
   html, body { overflow: auto; }
   #app { height: auto; grid-template: 'head' auto 'stage' 60vh 'right' auto 'left' auto / 1fr; }

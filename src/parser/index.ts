@@ -39,12 +39,12 @@ export function parseWorld(
   const entities = readEntities(world.Entities);
   const gameVersion = String(world.GameVersion ?? '');
   const versionTxt = extra.versionTxt ?? null;
-  const issues = [
-    ...terrain.issues,
-    ...validate({ gameVersion, versionTxt, metadata, width, depth, ...terrain, entities }),
-  ];
   const clock = readClock(singletons);
   const isSave = clock !== null || Object.keys(singletons).some((k) => SAVE_SINGLETONS.test(k));
+  const issues = [
+    ...terrain.issues,
+    ...validate({ kind: isSave ? 'save' : 'map', gameVersion, versionTxt, metadata, width, depth, ...terrain, entities }),
+  ];
 
   return {
     fileName: extra.fileName ?? 'world.json',

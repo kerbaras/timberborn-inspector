@@ -156,7 +156,7 @@ describe('saves', () => {
     expect(map.clock?.days).toBe(12.25);
     const dyn = map.entities[0];
     expect(dyn.category).toBe('explosive');
-    expect(dyn.timeFields).toEqual([{ path: 'Dynamite.DetonationTime', value: 12.5 }]);
+    expect(dyn.timeFields).toEqual([{ path: 'Dynamite.DetonationTime', value: 12.5, kind: 'timestamp' }]);
     expect(formatGameDays(12.5)).toBe('day 12, 12:00');
   });
 });
