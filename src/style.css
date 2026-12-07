@@ -54,8 +54,8 @@ h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing
 h4 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); }
 .muted { color: var(--muted); }
 .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
-.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
-.kv dt { color: var(--muted); }
+.kv { display: grid; grid-template-columns: minmax(0, auto) minmax(40%, 1fr); gap: 3px 12px; margin: 0; }
+.kv dt { color: var(--muted); overflow-wrap: anywhere; }
 .kv dd { margin: 0; text-align: right; word-break: break-word; font-variant-numeric: tabular-nums; }
 .mono { font-family: ui-monospace, monospace; font-size: 11px; }
 .thumb { width: 100%; border-radius: 6px; margin-bottom: 8px; display: block; }
@@ -114,6 +114,7 @@ input[type='search'] { width: 100%; padding: 6px 8px; background: var(--panel-2)
 .start li { margin-bottom: 4px; }
 code { background: var(--panel-2); padding: 0 4px; border-radius: 3px; font-size: 12px; }
 dt[title] { text-decoration: underline dotted; cursor: help; }
+.list li.timer.off .when { opacity: 0.7; }
 @media (max-width: 900px) {
   html, body { overflow: auto; }
   #app { height: auto; grid-template: 'head' auto 'stage' 60vh 'right' auto 'left' auto / 1fr; }

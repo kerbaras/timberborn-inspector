@@ -50,6 +50,14 @@ function readCoords(c: unknown): Vec3 | null {
   return { x: o.X, y: o.Y, z: typeof o.Z === 'number' ? o.Z : 0 };
 }
 
+export function isFootprintKnown(template: string, components: Record<string, unknown>): boolean {
+  return (
+    template in FOOTPRINTS ||
+    /^(RuinColumnH\d|NaturalOverhang\d)/.test(template) ||
+    readCoords((components.BlockObject as Record<string, unknown> | undefined)?.Size) !== null
+  );
+}
+
 function footprintFor(template: string, components: Record<string, unknown>) {
   const known = FOOTPRINTS[template];
   if (known) return { x: known[0], y: known[1], z: known[2] };

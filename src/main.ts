@@ -1,6 +1,7 @@
 import './style.css';
 import { formatGameDays, formatRelative, parseTimber } from './parser';
-import type { EntityCategory, Issue, MapEntity, OverlayKey, TimberMap } from './parser';
+import type { EntityCategory, Issue, MapEntity, OverlayKey, TimberMap, TimeField } from './parser';
+import { isFootprintKnown } from './parser/entities';
 import { esc, fmt, jsonTree } from './ui/dom';
 import { entityMatcher } from './ui/search';
 import { CATEGORY_COLORS, HEIGHT_COLORS, MapViewer, OVERLAY_COLORS } from './viewer/scene';
@@ -127,6 +128,46 @@ function isOverdue(value: number) {
   return !!map?.clock && value < map.clock.days;
 }
 
+function fmtDays(v: number) {
+  return v < 1 && v > 0 ? `${fmt(v * 24)} h` : `${fmt(v)} day${v === 1 ? '' : 's'}`;
+}
+
+function fieldText(t: TimeField) {
+  if (t.kind === 'cycles') return `${fmt(t.value)} cycle${t.value === 1 ? '' : 's'}`;
+  if (t.kind === 'duration') return fmtDays(t.value);
+  return timeText(t.value);
+}
+
+function activation(e: MapEntity) {
+  const a = e.components.TimeActivatedComponent as Record<string, unknown> | undefined;
+  if (!a) return null;
+  const n = (k: string) => (typeof a[k] === 'number' ? (a[k] as number) : 0);
+  const cycles = n('CyclesUntilCountdownActivation');
+  const days = n('DaysUntilActivation');
+  const passed = n('DaysPassed');
+  const verb = e.category === 'explosive' ? 'Explodes' : 'Activates';
+  const text = `${a.IsEnabled === false ? 'Off. If enabled: ' : ''}countdown starts after ${fmt(cycles)} cycle${cycles === 1 ? '' : 's'}, then ${verb.toLowerCase()} after ${fmtDays(days)}${passed ? ` (${fmtDays(passed)} passed)` : ''}.`;
+  return { verb, text, enabled: a.IsEnabled !== false, sort: 1e6 + cycles * 1000 + days - passed };
+}
+
+function timerSortKey(e: MapEntity) {
+  const act = activation(e);
+  if (act) return act.sort;
+  const t = e.timeFields[0];
+  return t.kind === 'timestamp' ? t.value : 2e6 + t.value;
+}
+
+function timerRow(e: MapEntity) {
+  const act = activation(e);
+  const t = e.timeFields[0];
+  const overdue = !act && t.kind === 'timestamp' && isOverdue(t.value);
+  const when = act
+    ? `<div class="when">${act.verb}: ${esc(act.text)}</div>`
+    : `<div class="when" title="${esc(t.path)}">${esc(timeLabel(t.path))} ${esc(fieldText(t))}${overdue ? ' <b>overdue</b>' : ''}</div>`;
+  return `<li data-id="${esc(e.id)}" tabindex="0" class="timer${overdue ? ' overdue' : ''}${act && !act.enabled ? ' off' : ''}">
+    <div><span class="swatch" style="background:${CATEGORY_COLORS[e.category]}"></span>${esc(e.template)} <span class="muted">at ${posText(e)}</span></div>${when}</li>`;
+}
+
 function posText(e: MapEntity) {
   return e.position ? `${e.position.x}, ${e.position.y}, ${e.position.z}` : 'no position';
 }
@@ -221,14 +262,12 @@ function renderLeft() {
       <h3>Timers ${m.clock ? `<span class="muted now">now: ${esc(formatGameDays(m.clock.days))}</span>` : ''}<span class="count">${timed.length}</span></h3>
       ${
         timed.length === 0
-          ? `<p class="muted">No timed entities. ${m.kind === 'map' ? 'Map files carry no running timers; detonation times and other countdowns appear in saves.' : ''}</p>`
+          ? `<p class="muted">No timed entities. ${m.kind === 'map' ? 'Detonation times appear in saves; maps can carry activation countdowns on water sources and unstable cores.' : ''}</p>`
           : `<ul class="list">${timed
-              .sort((a, b) => a.timeFields[0].value - b.timeFields[0].value)
+              .sort((a, b) => timerSortKey(a) - timerSortKey(b))
               .map(
                 (e) =>
-                  `<li data-id="${esc(e.id)}" tabindex="0" class="timer${isOverdue(e.timeFields[0].value) ? ' overdue' : ''}">
-                  <div><span class="swatch" style="background:${CATEGORY_COLORS[e.category]}"></span>${esc(e.template)} <span class="muted">at ${posText(e)}</span></div>
-                  <div class="when" title="${esc(e.timeFields[0].path)}">${esc(timeLabel(e.timeFields[0].path))} ${esc(timeText(e.timeFields[0].value))}${isOverdue(e.timeFields[0].value) ? ' <b>overdue</b>' : ''}</div></li>`,
+                  timerRow(e),
               )
               .join('')}</ul>`
       }
@@ -292,7 +331,10 @@ function columnFacts(x: number, y: number) {
   const rows: [string, string][] = [['Ground height', String(map.surface[y * map.width + x])]];
   for (const key of OVERLAY_KEYS) {
     const v = overlayAt(key, x, y);
-    if (v !== undefined) rows.push([map.overlays[key]!.label, fmt(v)]);
+    if (v !== undefined) {
+      const o = map.overlays[key]!;
+      rows.push([key === 'water' && o.levels > 1 ? `${o.label} (all ${o.levels} layers added up)` : o.label, fmt(v)]);
+    }
   }
   return `<dl class="kv">${rows.map(([k, v]) => `<dt${k === 'Ground height' ? ` title="${GROUND_HINT}"` : ''}>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 }
@@ -305,6 +347,7 @@ function waterSourceCard(e: MapEntity) {
   return `
     <div class="card water${specified === 0 ? ' warn' : ''}">
       <div class="big"><span>Specified strength</span><b>${Number.isNaN(specified) ? '—' : fmt(specified)}</b></div>
+      ${/Badwater/i.test(e.template) ? '<p class="warn-line">Badwater source: the water it pushes out is contaminated.</p>' : ''}
       ${specified === 0 ? '<p class="warn-line">Specified strength is 0: this source adds no water. Set it in the map editor.</p>' : ''}
       <dl class="kv">
         <dt>Specified strength</dt><dd>${esc(fmt(ws.SpecifiedStrength ?? '—'))}</dd>
@@ -337,15 +380,15 @@ function renderRight(entity: MapEntity | null, column: ColumnInfo | null) {
           <dt>Category</dt><dd>${esc(CATEGORY_LABELS[entity.category])}</dd>
           <dt title="x and y run across the map like the editor's grid; z is the height in blocks.">Position (x, y, z)</dt><dd>${p ? `${p.x}, ${p.y}, ${p.z}` : '—'}</dd>
           <dt>Orientation</dt><dd>${entity.orientation}°</dd>
-          <dt>Size (x × y × height)</dt><dd>${entity.footprint.x} × ${entity.footprint.y} × ${entity.footprint.z}</dd>
+          <dt>Size (x × y × height)</dt><dd>${entity.footprint.x} × ${entity.footprint.y} × ${entity.footprint.z}${isFootprintKnown(entity.template, entity.components) ? '' : ' <span class="muted" title="The file does not store sizes and this template is not in the inspector\'s list yet.">(assumed)</span>'}</dd>
         </dl>
         <p class="hint">z is height: the block the object stands in, one above the ground.</p>
       </section>
       ${entity.category === 'water' ? `<section><h3>Water source</h3>${waterSourceCard(entity)}</section>` : ''}
       ${
         entity.timeFields.length
-          ? `<section><h3>Timers</h3><dl class="kv">${entity.timeFields
-              .map((t) => `<dt title="${esc(t.path)}">${esc(timeLabel(t.path))}</dt><dd class="${isOverdue(t.value) ? 'overdue' : ''}">${esc(timeText(t.value))}${isOverdue(t.value) ? ' <b>overdue</b>' : ''}<br><span class="muted">${esc(fmt(t.value))} days</span></dd>`)
+          ? `<section><h3>Timers</h3>${activation(entity) ? `<p>${esc(activation(entity)!.verb)}: ${esc(activation(entity)!.text)}</p>` : ''}<dl class="kv">${entity.timeFields
+              .map((t) => { const late = t.kind === 'timestamp' && isOverdue(t.value); return `<dt title="${esc(t.path)}">${esc(timeLabel(t.path))}</dt><dd class="${late ? 'overdue' : ''}">${esc(fieldText(t))}${late ? ' <b>overdue</b>' : ''}</dd>`; })
               .join('')}</dl><p class="hint">Times are game days since the start of the game (fractional part is the time of day).</p></section>`
           : ''
       }

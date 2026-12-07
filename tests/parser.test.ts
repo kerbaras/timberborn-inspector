@@ -160,3 +160,53 @@ describe('saves', () => {
     expect(formatGameDays(12.5)).toBe('day 12, 12:00');
   });
 });
+
+describe('1.1 maps and older formats', () => {
+  const world = (entities: object[]) => ({
+    Singletons: { MapSize: { Size: { X: 4, Y: 4 } }, TerrainMap: { Voxels: { Array: flatVoxels(4, 4, 1) } } },
+    Entities: [{ Id: 's', Template: 'StartingLocation', Components: { BlockObject: { Coordinates: { X: 0, Y: 0, Z: 1 } } } }, ...entities],
+  });
+
+  it('opens a .timber wrapped in a download zip', () => {
+    const inner = timber(world([]));
+    const outer = zipSync({ 'My Map.timber': inner });
+    expect(parseTimber(outer).width).toBe(4);
+  });
+
+  it('reads pre-Update-7 orientation objects, crops and timer kinds', () => {
+    const map = parseTimber(
+      timber(
+        world([
+          { Id: 'a', Template: 'Slope', Components: { BlockObject: { Coordinates: { X: 1, Y: 1, Z: 1 }, Orientation: { Value: 'Cw180' } } } },
+          { Id: 'b', Template: 'Carrot', Components: { BlockObject: { Coordinates: { X: 2, Y: 1, Z: 1 } }, 'Yielder:Cuttable': {} } },
+          {
+            Id: 'c',
+            Template: 'UnstableCore',
+            Components: {
+              BlockObject: { Coordinates: { X: 3, Y: 1, Z: 1 } },
+              TimeActivatedComponent: { IsEnabled: true, CyclesUntilCountdownActivation: 5, DaysUntilActivation: 128, DaysPassed: 0 },
+            },
+          },
+        ]),
+      ),
+    );
+    const byId = Object.fromEntries(map.entities.map((e) => [e.id, e]));
+    expect(byId.a.orientation).toBe(180);
+    expect(byId.a.category).toBe('terrain');
+    expect(byId.b.category).toBe('bush');
+    expect(byId.c.category).toBe('explosive');
+    expect(byId.c.timeFields.map((t) => t.kind)).toEqual(['cycles', 'duration', 'duration']);
+  });
+
+  it('treats objects resting on other objects as supported', () => {
+    const map = parseTimber(
+      timber(
+        world([
+          { Id: 'o', Template: 'NaturalOverhang2x1', Components: { BlockObject: { Coordinates: { X: 1, Y: 2, Z: 3 } } } },
+          { Id: 't', Template: 'Birch', Components: { BlockObject: { Coordinates: { X: 2, Y: 2, Z: 4 } } } },
+        ]),
+      ),
+    );
+    expect(map.issues.filter((i) => i.entityId === 't')).toEqual([]);
+  });
+});
