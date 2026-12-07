@@ -163,6 +163,7 @@ export class MapViewer {
     this.terrain = null;
     this.water = null;
     this.instanced.clear();
+    this.selectedEntity = null;
     this.highlight.visible = false;
     this.buildTerrain(map);
     this.applyColors(mode);
