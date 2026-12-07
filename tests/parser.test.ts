@@ -119,6 +119,21 @@ describe('version adapters', () => {
   });
 });
 
+describe('validation', () => {
+  it('flags a footprint that runs off the map edge', () => {
+    const map = parseTimber(
+      timber({
+        Singletons: { MapSize: { Size: { X: 4, Y: 4 } }, TerrainMap: { Voxels: { Array: flatVoxels(4, 4, 1) } } },
+        Entities: [
+          { Id: 's', Template: 'StartingLocation', Components: { BlockObject: { Coordinates: { X: 0, Y: 0, Z: 1 } } } },
+          { Id: 'w', Template: 'ReserveWarehouse', Components: { BlockObject: { Coordinates: { X: 3, Y: 0, Z: 1 } } } },
+        ],
+      }),
+    );
+    expect(map.issues.map((i) => i.message).join('\n')).toMatch(/ReserveWarehouse.*outside the map/);
+  });
+});
+
 describe('saves', () => {
   it('finds detonation times and the game clock', () => {
     const map = parseTimber(
