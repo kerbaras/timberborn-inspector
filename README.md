@@ -27,7 +27,7 @@ npm install
 npm run dev      # dev server
 npm test         # parser tests against the bundled Practice Valley map
 npm run build    # type-check and build to dist/
-npm start        # serve dist/ (PORT, default 4173)
+npm start        # serve dist/ with server.mjs (PORT, default 4173)
 ```
 
 The sample map in `public/samples/practice-valley.timber` was made with game version 1.0.13.1.
