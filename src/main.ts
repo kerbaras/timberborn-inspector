@@ -232,6 +232,7 @@ function renderEntityList() {
 
 function columnFacts(x: number, y: number) {
   if (!map) return '';
+  if (x < 0 || y < 0 || x >= map.width || y >= map.depth) return '<p class="muted">Outside the map.</p>';
   const rows: [string, string][] = [['Terrain top (first air voxel)', String(map.surface[y * map.width + x])]];
   for (const key of ['water', 'moisture', 'contamination', 'evaporation'] as OverlayKey[]) {
     const v = overlayAt(key, x, y);
