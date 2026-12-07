@@ -6,6 +6,7 @@ const CATEGORY_RULES: [RegExp, EntityCategory][] = [
   [/Dynamite|Detonat|Explosive|UnstableCore/i, 'explosive'],
   [/^Ruin|Relic|UndergroundRuins|AncientAquiferDrill/i, 'ruin'],
   [/^(Thorns|Blockage|NaturalOverhang|Slope|NaturalDam)/i, 'terrain'],
+  [/^(Timer|Chronometer|Relay|Lever|Memory|Indicator|Counter|Speaker|HttpAdapter|HttpLever|\w*Sensor|\w*Gauge)\b/i, 'automation'],
   [/Bush|Spadderdock|Cattail|Carrot|Sunflower|Succulent|Dandelion|Potato|Wheat|Cassava|Corn|Eggplant|Soybean|Canola|Algae|Mushroom|Kohlrabi|Lily|Reed/i, 'bush'],
   [/^(Pine|Birch|Oak|Maple|ChestnutTree|Mangrove|Tree)|Tree$/i, 'tree'],
   [/Warehouse|Tank|Pile|Stockpile/i, 'storage'],
@@ -19,8 +20,11 @@ const FOOTPRINTS: Record<string, [number, number, number]> = {
   StartingLocation: [1, 1, 1],
 };
 
-const TIME_KEY = /time|timestamp|detonat|delay|countdown|deadline|cooldown|^day|days|hours?$|^cyclesuntil/i;
+const TIME_KEY = /time|timestamp|detonat|delay|countdown|deadline|cooldown|^day|days|hours?$|^cyclesuntil|^ticks$|tickcounter/i;
 const CYCLES_KEY = /cycles/i;
+/** Bookkeeping that looks like a time but is not one a map author debugs (ages, build progress, job clocks). */
+const NOISE_PATH = /BuildTimeProgress|RunningExecutor|DayOfBirth|LastImport|BuilderJob|Demolish|LeftTimeInSeconds|Growth|Progress|Lifetime|Hunger|Thirst|Need|Wellbeing|Gatherable|Yielder|Breeding|Reproduc|Manufactory|WorkingHours|Sleep|Walker|Citizen|Character/i;
+const NOISE_TEMPLATE = /^(Beaver|Bot|Golem)/i;
 const DURATION_KEY = /until|passed|elapsed|left|remaining|duration|delay|cooldown|countdown|^days|days$|hours?$/i;
 const NOT_TIME_KEY = /^(Growth|Progress)$/i;
 
@@ -72,13 +76,24 @@ function footprintFor(template: string, components: Record<string, unknown>) {
 }
 
 /** Collects numeric fields whose names look like times (detonation, delays, timestamps). */
-export function findTimeFields(components: Record<string, unknown>): TimeField[] {
+export function findTimeFields(components: Record<string, unknown>, template = ''): TimeField[] {
   const out: TimeField[] = [];
+  if (NOISE_TEMPLATE.test(template)) return out;
   const walk = (value: unknown, path: string, key: string, depth: number) => {
     if (depth > 6) return;
     if (typeof value === 'number') {
-      if (TIME_KEY.test(key) && !NOT_TIME_KEY.test(key)) {
-        const kind = CYCLES_KEY.test(key) ? 'cycles' : DURATION_KEY.test(key) ? 'duration' : 'timestamp';
+      if (TIME_KEY.test(key) && !NOT_TIME_KEY.test(key) && !NOISE_PATH.test(path)) {
+        const kind: TimeField['kind'] = /tick/i.test(key)
+          ? 'ticks'
+          : /^Chronometer\.(Start|End)Time/i.test(path)
+            ? 'hourOfDay'
+            : /^hours$/i.test(key)
+              ? 'hours'
+              : CYCLES_KEY.test(key)
+                ? 'cycles'
+                : DURATION_KEY.test(key)
+                  ? 'duration'
+                  : 'timestamp';
         out.push({ path, value, kind });
       }
       return;
@@ -116,7 +131,7 @@ export function readEntities(raw: unknown): MapEntity[] {
       orientation: parseOrientation(block?.Orientation),
       footprint: footprintFor(template, components),
       components,
-      timeFields: findTimeFields(components),
+      timeFields: findTimeFields(components, template),
     };
   });
 }

@@ -11,7 +11,7 @@ const ZIP_MAGIC = [0x50, 0x4b];
 
 /** Opens a `.timber` zip, or a bare `world.json`, into its parsed members. */
 /** Only these entries are expanded; anything else in the zip is skipped. */
-const WANTED = /^(world\.json|map_metadata\.json|version\.txt|.*\.(jpe?g|png|timber))$/;
+const WANTED = /^(world\.json|(map|save)_metadata\.json|version\.txt|.*\.(jpe?g|png|timber))$/;
 const MAX_ENTRY_BYTES = 512 * 2 ** 20;
 
 export function readArchive(bytes: Uint8Array, depth = 0): TimberArchive {
@@ -43,7 +43,7 @@ export function readArchive(bytes: Uint8Array, depth = 0): TimberArchive {
     if (inner && depth < 2) return readArchive(files[inner], depth + 1);
     throw new Error('The archive has no world.json.');
   }
-  const meta = find('map_metadata.json');
+  const meta = find('map_metadata.json') ?? find('save_metadata.json');
   const version = find('version.txt');
   const thumb = Object.keys(files).find((k) => /thumbnail\.(jpe?g|png)$/i.test(k)) ?? Object.keys(files).find((k) => /\.(jpe?g|png)$/i.test(k));
   return {

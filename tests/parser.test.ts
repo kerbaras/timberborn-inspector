@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { formatGameDays, parseTimber } from '../src/parser';
+import { categorize, findTimeFields } from '../src/parser/entities';
 
 const sample = new Uint8Array(readFileSync(new URL('../public/samples/practice-valley.timber', import.meta.url)));
 
@@ -208,5 +209,19 @@ describe('1.1 maps and older formats', () => {
       ),
     );
     expect(map.issues.filter((i) => i.entityId === 't')).toEqual([]);
+  });
+});
+
+describe('save timers', () => {
+  it('keeps debuggable timers and drops bookkeeping', () => {
+    const fields = (template: string, components: Record<string, unknown>) =>
+      findTimeFields(components, template).map((t) => `${t.path}=${t.kind}`);
+    expect(fields('Dynamite.Folktails', { Dynamite: { IsTriggered: true, TickCounter: 12 }, ConstructionSite: { BuildTimeProgressInHoursKey: 0 } })).toEqual([
+      'Dynamite.TickCounter=ticks',
+    ]);
+    expect(fields('Timer.Folktails', { Timer: { TimerIntervalA: { Hours: 5 } } })).toEqual(['Timer.TimerIntervalA.Hours=hours']);
+    expect(fields('Chronometer.Folktails', { Chronometer: { StartTime: 6 } })).toEqual(['Chronometer.StartTime=hourOfDay']);
+    expect(fields('BeaverAdult', { Character: { DayOfBirth: 3 } })).toEqual([]);
+    expect(categorize('Timer.Folktails', {})).toBe('automation');
   });
 });

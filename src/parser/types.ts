@@ -14,6 +14,7 @@ export type EntityCategory =
   | 'storage'
   | 'building'
   | 'terrain'
+  | 'automation'
   | 'other';
 
 export interface TimeField {
@@ -21,7 +22,7 @@ export interface TimeField {
   path: string;
   value: number;
   /** A point on the game clock, a span of game days, or a count of cycles. */
-  kind: 'timestamp' | 'duration' | 'cycles';
+  kind: 'timestamp' | 'duration' | 'cycles' | 'hours' | 'hourOfDay' | 'ticks';
 }
 
 export interface MapEntity {

@@ -20,6 +20,7 @@ const CATEGORY_STYLE: Record<EntityCategory, { color: number; shape: 'cone' | 's
   storage: { color: 0xe58a2b, shape: 'box' },
   building: { color: 0xf0f0f0, shape: 'box' },
   terrain: { color: 0x7d6a55, shape: 'box' },
+  automation: { color: 0xe8d44d, shape: 'box' },
   other: { color: 0xd0d0d0, shape: 'box' },
 };
 

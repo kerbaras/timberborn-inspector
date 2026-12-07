@@ -18,6 +18,7 @@ const CATEGORY_LABELS: Record<EntityCategory, string> = {
   terrain: 'Terrain objects',
   tree: 'Trees',
   bush: 'Bushes & plants',
+  automation: 'Automation',
   other: 'Other',
 };
 const CATEGORY_ORDER = Object.keys(CATEGORY_LABELS) as EntityCategory[];
@@ -133,6 +134,9 @@ function fmtDays(v: number) {
 }
 
 function fieldText(t: TimeField) {
+  if (t.kind === 'ticks') return `${fmt(t.value)} ticks`;
+  if (t.kind === 'hours') return `${fmt(t.value)} h`;
+  if (t.kind === 'hourOfDay') return `${String(Math.floor(t.value)).padStart(2, '0')}:${String(Math.round((t.value % 1) * 60)).padStart(2, '0')} each day`;
   if (t.kind === 'cycles') return `${fmt(t.value)} cycle${t.value === 1 ? '' : 's'}`;
   if (t.kind === 'duration') return fmtDays(t.value);
   return timeText(t.value);
@@ -150,7 +154,18 @@ function activation(e: MapEntity) {
   return { verb, text, enabled: a.IsEnabled !== false, sort: 1e6 + cycles * 1000 + days - passed };
 }
 
+function explosiveState(e: MapEntity) {
+  const d = e.components.Dynamite as Record<string, unknown> | undefined;
+  const det = e.components.Detonator as Record<string, unknown> | undefined;
+  if (d?.IsTriggered === true) return { text: `Triggered${typeof d.TickCounter === 'number' ? `, fuse at ${d.TickCounter} ticks` : ''}`, live: true };
+  if (det?.IsArmed === true) return { text: 'Armed', live: true };
+  if (d) return { text: 'Not triggered', live: false };
+  if (det) return { text: 'Not armed', live: false };
+  return null;
+}
+
 function timerSortKey(e: MapEntity) {
+  if (explosiveState(e)?.live) return -1e6;
   const act = activation(e);
   if (act) return act.sort;
   const t = e.timeFields[0];
@@ -159,9 +174,12 @@ function timerSortKey(e: MapEntity) {
 
 function timerRow(e: MapEntity) {
   const act = activation(e);
+  const boom = explosiveState(e);
   const t = e.timeFields[0];
   const overdue = !act && t.kind === 'timestamp' && isOverdue(t.value);
-  const when = act
+  const when = boom?.live
+    ? `<div class="when overdue"><b>${esc(boom.text)}</b></div>`
+    : act
     ? `<div class="when">${act.verb}: ${esc(act.text)}</div>`
     : `<div class="when" title="${esc(t.path)}">${esc(timeLabel(t.path))} ${esc(fieldText(t))}${overdue ? ' <b>overdue</b>' : ''}</div>`;
   return `<li data-id="${esc(e.id)}" tabindex="0" class="timer${overdue ? ' overdue' : ''}${act && !act.enabled ? ' off' : ''}">
@@ -207,7 +225,7 @@ function renderLeft() {
   const counts = new Map<EntityCategory, number>();
   for (const e of m.entities) counts.set(e.category, (counts.get(e.category) ?? 0) + 1);
   const thumb = m.thumbnail ? URL.createObjectURL(new Blob([m.thumbnail.slice()], { type: 'image/png' })) : null;
-  const timed = m.entities.filter((e) => e.timeFields.length > 0);
+  const timed = m.entities.filter((e) => e.timeFields.length > 0 || explosiveState(e)?.live);
   const issueCounts = { error: 0, warning: 0, info: 0 };
   for (const i of m.issues) issueCounts[i.severity]++;
   sortedIssues = [...m.issues].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
@@ -385,11 +403,12 @@ function renderRight(entity: MapEntity | null, column: ColumnInfo | null) {
         <p class="hint">z is height: the block the object stands in, one above the ground.</p>
       </section>
       ${entity.category === 'water' ? `<section><h3>Water source</h3>${waterSourceCard(entity)}</section>` : ''}
+      ${explosiveState(entity) ? `<section><h3>Explosive</h3><p class="${explosiveState(entity)!.live ? 'warn-line' : ''}">${esc(explosiveState(entity)!.text)}</p></section>` : ''}
       ${
         entity.timeFields.length
           ? `<section><h3>Timers</h3>${activation(entity) ? `<p>${esc(activation(entity)!.verb)}: ${esc(activation(entity)!.text)}</p>` : ''}<dl class="kv">${entity.timeFields
               .map((t) => { const late = t.kind === 'timestamp' && isOverdue(t.value); return `<dt title="${esc(t.path)}">${esc(timeLabel(t.path))}</dt><dd class="${late ? 'overdue' : ''}">${esc(fieldText(t))}${late ? ' <b>overdue</b>' : ''}</dd>`; })
-              .join('')}</dl><p class="hint">Times are game days since the start of the game (fractional part is the time of day).</p></section>`
+              .join('')}</dl>${entity.timeFields.some((t) => t.kind === 'timestamp') ? '<p class="hint">Dates are game days since the start of the game (the fraction is the time of day).</p>' : ''}</section>`
           : ''
       }
       ${p ? `<section><h3>Column under it</h3>${columnFacts(p.x, p.y)}</section>` : ''}
@@ -410,7 +429,7 @@ function renderRight(entity: MapEntity | null, column: ColumnInfo | null) {
           <li>Pick a layer such as <b>Water sources</b>, or search <code>40, 123</code> or <code>strength:0</code>, then click a row to see its properties.</li>
         </ol>
         <p class="muted">Drag to orbit, right-drag to pan, scroll to zoom, F to fit, Esc to clear.</p></section>
-      <section><h3>Metadata</h3><div class="tree">${jsonTree(map.metadata, 'map_metadata.json', true)}</div></section>
+      <section><h3>Metadata</h3><div class="tree">${jsonTree(map.metadata, map.kind === 'save' ? 'save_metadata.json' : 'map_metadata.json', true)}</div></section>
       <section><h3>World data (singletons)</h3><div class="tree">${Object.entries(map.singletons)
         .map(([k, v]) => jsonTree(v, k))
         .join('')}</div></section>`;
