@@ -176,7 +176,7 @@ function timerRow(e: MapEntity) {
   const act = activation(e);
   const boom = explosiveState(e);
   const t = e.timeFields[0];
-  const overdue = !act && t.kind === 'timestamp' && isOverdue(t.value);
+  const overdue = !act && t?.kind === 'timestamp' && isOverdue(t.value);
   const when = boom?.live
     ? `<div class="when overdue"><b>${esc(boom.text)}</b></div>`
     : act
