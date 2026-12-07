@@ -23,7 +23,7 @@ const FOOTPRINTS: Record<string, [number, number, number]> = {
 const TIME_KEY = /time|timestamp|detonat|delay|countdown|deadline|cooldown|^day|days|hours?$|^cyclesuntil|^ticks$|tickcounter/i;
 const CYCLES_KEY = /cycles/i;
 /** Bookkeeping that looks like a time but is not one a map author debugs (ages, build progress, job clocks). */
-const NOISE_PATH = /BuildTimeProgress|RunningExecutor|DayOfBirth|LastImport|BuilderJob|Demolish|LeftTimeInSeconds|Growth|Progress|Lifetime|Hunger|Thirst|Need|Wellbeing|Gatherable|Yielder|Breeding|Reproduc|Manufactory|WorkingHours|Sleep|Walker|Citizen|Character/i;
+const NOISE_PATH = /BuildTimeProgress|RunningExecutor|DayOfBirth|LastImport|BuilderJob|Demolish|LeftTimeInSeconds|Growth|Progress|Lifetime|Hunger|Thirst|Need|Wellbeing|Gatherable|Yielder|Breeding|Reproduc|Manufactory|WorkingHours|Sleep|Walker|Citizen|Character|Pollinat|Dynamite\.TickCounter/i;
 const NOISE_TEMPLATE = /^(Beaver|Bot|Golem)/i;
 const DURATION_KEY = /until|passed|elapsed|left|remaining|duration|delay|cooldown|countdown|^days|days$|hours?$/i;
 const NOT_TIME_KEY = /^(Growth|Progress)$/i;

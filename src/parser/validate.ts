@@ -52,6 +52,11 @@ export function validate(m: ValidateInput): Issue[] {
     z >= 0 && z < m.layers && m.voxels[z * area + y * m.width + x] === 1;
   // Overhangs, slopes, dams and other block objects can hold things up too.
   const occupied = new Set<number>();
+  const footprintSupported = (x: number, y: number, z: number, fx: number, fy: number) => {
+    for (let dy = 0; dy < fy; dy++) for (let dx = 0; dx < fx; dx++) if (supported(x + dx, y + dy, z)) return true;
+    return false;
+  };
+
   for (const e of m.entities) {
     const p = e.position;
     if (!p) continue;
@@ -99,7 +104,7 @@ export function validate(m: ValidateInput): Issue[] {
         why: 'It is hidden in the ground, usually because the terrain was raised after placing it.',
         entityId: e.id,
       });
-    } else if (!supported(p.x, p.y, p.z)) {
+    } else if (!footprintSupported(p.x, p.y, p.z, fx, fy)) {
       issues.push({
         severity: 'warning',
         message: `${e.template} at (${p.x}, ${p.y}, ${p.z}) is floating: no terrain below it (ground height there is ${m.surface[p.y * m.width + p.x]}).`,

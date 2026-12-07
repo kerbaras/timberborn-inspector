@@ -216,12 +216,12 @@ describe('save timers', () => {
   it('keeps debuggable timers and drops bookkeeping', () => {
     const fields = (template: string, components: Record<string, unknown>) =>
       findTimeFields(components, template).map((t) => `${t.path}=${t.kind}`);
-    expect(fields('Dynamite.Folktails', { Dynamite: { IsTriggered: true, TickCounter: 12 }, ConstructionSite: { BuildTimeProgressInHoursKey: 0 } })).toEqual([
-      'Dynamite.TickCounter=ticks',
-    ]);
+    expect(fields('Dynamite.Folktails', { Dynamite: { IsTriggered: true, TickCounter: 12 }, ConstructionSite: { BuildTimeProgressInHoursKey: 0 } })).toEqual([]);
     expect(fields('Timer.Folktails', { Timer: { TimerIntervalA: { Hours: 5 } } })).toEqual(['Timer.TimerIntervalA.Hours=hours']);
     expect(fields('Chronometer.Folktails', { Chronometer: { StartTime: 6 } })).toEqual(['Chronometer.StartTime=hourOfDay']);
     expect(fields('BeaverAdult', { Character: { DayOfBirth: 3 } })).toEqual([]);
     expect(categorize('Timer.Folktails', {})).toBe('automation');
+    expect(fields('Dynamite.Folktails', { Dynamite: { Triggered: false, TickCounter: 0 } })).toEqual([]);
+    expect(fields('Carrot', { Pollinatable: { LastPollinationTimestamp: 244.1 } })).toEqual([]);
   });
 });

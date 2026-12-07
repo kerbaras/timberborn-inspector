@@ -7,6 +7,7 @@ import { entityMatcher } from './ui/search';
 import { CATEGORY_COLORS, HEIGHT_COLORS, MapViewer, OVERLAY_COLORS } from './viewer/scene';
 import type { ColorMode, ColumnInfo } from './viewer/scene';
 
+let loadedSample = false;
 const SAMPLE_URL = `${import.meta.env.BASE_URL}samples/practice-valley.timber`;
 const CATEGORY_LABELS: Record<EntityCategory, string> = {
   water: 'Water sources',
@@ -100,11 +101,15 @@ async function loadBytes(bytes: Uint8Array, name: string) {
 async function loadSample() {
   showStatus('Downloading sample map…');
   const res = await fetch(SAMPLE_URL);
-  await loadBytes(new Uint8Array(await res.arrayBuffer()), 'Practice Valley.timber');
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  loadedSample = true;
+  await loadBytes(bytes, 'Practice Valley.timber');
 }
 
 async function loadFile(file: File) {
-  await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  loadedSample = false;
+  await loadBytes(bytes, file.name);
 }
 
 function overlayAt(key: OverlayKey, x: number, y: number) {
@@ -118,15 +123,20 @@ function timeText(value: number) {
   return parts.join(' · ');
 }
 
+/** One simulation tick in game seconds at normal speed (TickTimeSpec.TickIntervalInSeconds). */
+const TICK_SECONDS = 0.6;
 const TIME_LABELS: Record<string, string> = { detonationtime: 'Detonates', detonationtimestamp: 'Detonates' };
 
 function timeLabel(path: string) {
-  const key = path.split('.').pop()!;
+  const parts = path.split('.');
+  const unitOnly = parts.length > 2 && /^(hours|ticks|days|seconds)$/i.test(parts[parts.length - 1]);
+  const key = unitOnly ? parts[parts.length - 2] : parts[parts.length - 1];
   return TIME_LABELS[key.toLowerCase()] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
 }
 
-function isOverdue(value: number) {
-  return !!map?.clock && value < map.clock.days;
+/** A timestamp in the past is overdue only when it is a deadline, not a record of something that already happened. */
+function isOverdue(t: TimeField) {
+  return t.kind === 'timestamp' && !/(^|\.)Last[A-Z][^.]*$/.test(t.path) && !!map?.clock && t.value < map.clock.days;
 }
 
 function fmtDays(v: number) {
@@ -157,10 +167,17 @@ function activation(e: MapEntity) {
 function explosiveState(e: MapEntity) {
   const d = e.components.Dynamite as Record<string, unknown> | undefined;
   const det = e.components.Detonator as Record<string, unknown> | undefined;
-  if (d?.IsTriggered === true) return { text: `Triggered${typeof d.TickCounter === 'number' ? `, fuse at ${d.TickCounter} ticks` : ''}`, live: true };
-  if (det?.IsArmed === true) return { text: 'Armed', live: true };
-  if (d) return { text: 'Not triggered', live: false };
-  if (det) return { text: 'Not armed', live: false };
+  if (d?.IsTriggered === true || d?.Triggered === true) {
+    const ticks = typeof d.TickCounter === 'number' ? d.TickCounter : null;
+    return {
+      text: `Triggered: explodes on the first tick after this save loads, about ${TICK_SECONDS} s at normal speed.`,
+      detail: `${ticks !== null ? `${ticks} ticks of the fuse had run. ` : ''}The game does not save the fuse length (1 tick from a detonator or a chain reaction, 10 or 20 when triggered by hand), so it resets to 0 when the save loads.`,
+      live: true,
+    };
+  }
+  if (det?.IsArmed === true) return { text: 'Armed: it has fired, so the dynamite under it is triggered and explodes on the next tick.', detail: '', live: true };
+  if (d) return { text: 'Not triggered', detail: '', live: false };
+  if (det) return { text: 'Not armed', detail: '', live: false };
   return null;
 }
 
@@ -176,7 +193,7 @@ function timerRow(e: MapEntity) {
   const act = activation(e);
   const boom = explosiveState(e);
   const t = e.timeFields[0];
-  const overdue = !act && t?.kind === 'timestamp' && isOverdue(t.value);
+  const overdue = !act && !!t && isOverdue(t);
   const when = boom?.live
     ? `<div class="when overdue"><b>${esc(boom.text)}</b></div>`
     : act
@@ -403,11 +420,11 @@ function renderRight(entity: MapEntity | null, column: ColumnInfo | null) {
         <p class="hint">z is height: the block the object stands in, one above the ground.</p>
       </section>
       ${entity.category === 'water' ? `<section><h3>Water source</h3>${waterSourceCard(entity)}</section>` : ''}
-      ${explosiveState(entity) ? `<section><h3>Explosive</h3><p class="${explosiveState(entity)!.live ? 'warn-line' : ''}">${esc(explosiveState(entity)!.text)}</p></section>` : ''}
+      ${explosiveState(entity) ? `<section><h3>Explosive</h3><p class="${explosiveState(entity)!.live ? 'warn-line' : ''}">${esc(explosiveState(entity)!.text)}</p>${explosiveState(entity)!.detail ? `<p class="hint">${esc(explosiveState(entity)!.detail)}</p>` : ''}</section>` : ''}
       ${
         entity.timeFields.length
           ? `<section><h3>Timers</h3>${activation(entity) ? `<p>${esc(activation(entity)!.verb)}: ${esc(activation(entity)!.text)}</p>` : ''}<dl class="kv">${entity.timeFields
-              .map((t) => { const late = t.kind === 'timestamp' && isOverdue(t.value); return `<dt title="${esc(t.path)}">${esc(timeLabel(t.path))}</dt><dd class="${late ? 'overdue' : ''}">${esc(fieldText(t))}${late ? ' <b>overdue</b>' : ''}</dd>`; })
+              .map((t) => { const late = isOverdue(t); return `<dt title="${esc(t.path)}">${esc(timeLabel(t.path))}</dt><dd class="${late ? 'overdue' : ''}">${esc(fieldText(t))}${late ? ' <b>overdue</b>' : ''}</dd>`; })
               .join('')}</dl>${entity.timeFields.some((t) => t.kind === 'timestamp') ? '<p class="hint">Dates are game days since the start of the game (the fraction is the time of day).</p>' : ''}</section>`
           : ''
       }
@@ -424,7 +441,7 @@ function renderRight(entity: MapEntity | null, column: ColumnInfo | null) {
     el.innerHTML = `
       <section><h3>Nothing selected</h3>
         <ol class="start">
-          <li><b>Open .timber</b> above, or drop your map anywhere. The sample map is loaded now.</li>
+          <li><b>Open .timber</b> above, or drop your map anywhere. ${loadedSample ? 'The sample map is loaded now.' : ''}</li>
           <li>Check <b>Issues</b> on the left for problems the inspector found.</li>
           <li>Pick a layer such as <b>Water sources</b>, or search <code>40, 123</code> or <code>specifiedstrength:0</code>, then click a row to see its properties.</li>
         </ol>
