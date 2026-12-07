@@ -1,10 +1,10 @@
 import type { EntityCategory, MapEntity, TimeField, Vec3 } from './types';
 
 const CATEGORY_RULES: [RegExp, EntityCategory][] = [
+  [/^Ruin|Relic|UndergroundRuins|AncientAquiferDrill/i, 'ruin'],
   [/WaterSource|Badwater|WaterDump|Seep|Aquifer|BadtideDrain/i, 'water'],
   [/StartingLocation/i, 'start'],
   [/Dynamite|Detonat|Explosive|UnstableCore/i, 'explosive'],
-  [/^Ruin|Relic|UndergroundRuins|AncientAquiferDrill/i, 'ruin'],
   [/^(Thorns|Blockage|NaturalOverhang|Slope|NaturalDam|GeothermalField)/i, 'terrain'],
   [/^(Timer|Chronometer|Relay|Lever|Memory|Indicator|Counter|Speaker|HttpAdapter|HttpLever|\w*Sensor|\w*Gauge)\b/i, 'automation'],
   [/Bush|Spadderdock|Cattail|Carrot|Sunflower|Succulent|Dandelion|Potato|Wheat|Cassava|Corn|Eggplant|Soybean|Canola|Algae|Mushroom|Kohlrabi|Lily|Reed/i, 'bush'],
