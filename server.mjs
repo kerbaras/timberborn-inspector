@@ -24,10 +24,17 @@ createServer((req, res) => {
   } catch {
     file = join(root, 'index.html');
   }
-  const immutable = file.includes(`${join(root, 'assets')}`);
-  res.writeHead(200, {
-    'Content-Type': types[extname(file)] ?? 'application/octet-stream',
-    'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+  const immutable = file.startsWith(join(root, 'assets'));
+  const stream = createReadStream(file);
+  stream.on('open', () => {
+    res.writeHead(200, {
+      'Content-Type': types[extname(file)] ?? 'application/octet-stream',
+      'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
+    stream.pipe(res);
   });
-  createReadStream(file).pipe(res);
+  stream.on('error', () => {
+    res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '2' });
+    res.end('Not built yet: run npm run build.');
+  });
 }).listen(port, '0.0.0.0', () => console.log(`Serving dist/ on http://0.0.0.0:${port}`));

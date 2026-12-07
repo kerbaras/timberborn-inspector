@@ -39,7 +39,18 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <aside id="right"></aside>
 `;
 
-const viewer = new MapViewer($('#viewport'));
+function createViewer(): MapViewer | null {
+  try {
+    return new MapViewer($('#viewport'));
+  } catch (err) {
+    console.error(err);
+    $('#viewport').innerHTML =
+      '<p class="no-webgl">The 3D view needs WebGL, which this browser has turned off. The panels still work.</p>';
+    return null;
+  }
+}
+
+const viewer = createViewer();
 let map: TimberMap | null = null;
 let selected: MapEntity | null = null;
 let colorMode: ColorMode = 'height';
@@ -61,8 +72,8 @@ async function loadBytes(bytes: Uint8Array, name: string) {
     map = parsed;
     selected = null;
     if (colorMode !== 'height' && !parsed.overlays[colorMode]) colorMode = 'height';
-    viewer.load(parsed, colorMode);
-    for (const c of hidden) viewer.setCategoryVisible(c, false);
+    viewer?.load(parsed, colorMode);
+    for (const c of hidden) viewer?.setCategoryVisible(c, false);
     renderLeft();
     renderRight(null, null);
     $('#file-info').innerHTML = `<b>${esc(name)}</b> · ${parsed.kind} · game ${esc(parsed.gameVersion || 'unknown')}`;
@@ -178,17 +189,17 @@ function renderLeft() {
   $<HTMLSelectElement>('#mode').value = colorMode;
   $<HTMLSelectElement>('#mode').onchange = (e) => {
     colorMode = (e.target as HTMLSelectElement).value as ColorMode;
-    viewer.applyColors(colorMode);
+    viewer?.applyColors(colorMode);
   };
   document.querySelector<HTMLInputElement>('#water-surface')?.addEventListener('change', (e) => {
-    viewer.setWaterVisible((e.target as HTMLInputElement).checked);
+    viewer?.setWaterVisible((e.target as HTMLInputElement).checked);
   });
   for (const box of document.querySelectorAll<HTMLInputElement>('[data-cat]')) {
     box.onchange = () => {
       const cat = box.dataset.cat as EntityCategory;
       if (box.checked) hidden.delete(cat);
       else hidden.add(cat);
-      viewer.setCategoryVisible(cat, box.checked);
+      viewer?.setCategoryVisible(cat, box.checked);
     };
   }
   $<HTMLInputElement>('#filter').oninput = (e) => {
@@ -300,15 +311,15 @@ function renderRight(entity: MapEntity | null, column: ColumnInfo | null) {
 
 function select(entity: MapEntity | null, column: ColumnInfo | null = null, focus = false) {
   selected = entity;
-  viewer.select(entity, focus);
+  viewer?.select(entity, focus);
   renderRight(entity, column);
   for (const li of document.querySelectorAll<HTMLElement>('#entity-list li[data-id]')) {
     li.classList.toggle('active', li.dataset.id === entity?.id);
   }
 }
 
-viewer.onPick = (entity, column) => select(entity, column);
-viewer.onHover = (column, entity) => {
+if (viewer) viewer.onPick = (entity, column) => select(entity, column);
+if (viewer) viewer.onHover = (column, entity) => {
   const el = $('#hover');
   if (!column || !map) {
     el.textContent = '';
@@ -352,7 +363,7 @@ window.addEventListener('drop', (e) => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') select(null);
-  if (e.key === 'f' && !(e.target instanceof HTMLInputElement)) viewer.frame();
+  if (e.key === 'f' && !(e.target instanceof HTMLInputElement)) viewer?.frame();
 });
 
 loadSample();
