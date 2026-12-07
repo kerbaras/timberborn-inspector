@@ -25,7 +25,7 @@ const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <header>
     <div class="brand">Timberborn Map Inspector</div>
-    <label class="btn primary">Open .timber<input id="file" type="file" accept=".timber,.json,.zip" hidden /></label>
+    <label class="btn primary" tabindex="0" id="open">Open .timber<input id="file" type="file" accept=".timber,.json,.zip" hidden /></label>
     <button class="btn" id="sample">Load sample map</button>
     <div id="file-info" class="muted"></div>
   </header>
@@ -158,7 +158,7 @@ function renderLeft() {
               .slice(0, 200)
               .map(
                 (i) =>
-                  `<li class="${i.severity}" ${i.entityId ? `data-id="${esc(i.entityId)}"` : ''}><b>${i.severity}</b> ${esc(i.message)}</li>`,
+                  `<li class="${i.severity}" ${i.entityId ? `data-id="${esc(i.entityId)}" tabindex="0"` : ''}><b>${i.severity}</b> ${esc(i.message)}</li>`,
               )
               .join('')}</ul>`
       }
@@ -172,7 +172,7 @@ function renderLeft() {
               .sort((a, b) => a.timeFields[0].value - b.timeFields[0].value)
               .map(
                 (e) =>
-                  `<li data-id="${esc(e.id)}"><span class="swatch" style="background:${CATEGORY_COLORS[e.category]}"></span>${esc(e.template)}
+                  `<li data-id="${esc(e.id)}" tabindex="0"><span class="swatch" style="background:${CATEGORY_COLORS[e.category]}"></span>${esc(e.template)}
                   <span class="muted">${esc(e.timeFields[0].path.split('.').pop()!)} ${esc(timeText(e.timeFields[0].value))}</span></li>`,
               )
               .join('')}</ul>`
@@ -224,7 +224,7 @@ function renderEntityList() {
       .slice(0, LIST_LIMIT)
       .map(
         (e) =>
-          `<li data-id="${esc(e.id)}" class="${selected?.id === e.id ? 'active' : ''}"><span class="swatch" style="background:${CATEGORY_COLORS[e.category]}"></span>${esc(e.template)}
+          `<li data-id="${esc(e.id)}" tabindex="0" class="${selected?.id === e.id ? 'active' : ''}"><span class="swatch" style="background:${CATEGORY_COLORS[e.category]}"></span>${esc(e.template)}
           <span class="muted">${e.position ? `${e.position.x}, ${e.position.y}, ${e.position.z}` : ''}</span></li>`,
       )
       .join('') + (matches.length > LIST_LIMIT ? `<li class="muted more">${matches.length - LIST_LIMIT} more; refine the filter</li>` : '');
@@ -337,6 +337,18 @@ $('#left').addEventListener('click', (e) => {
   if (!li || !map) return;
   const entity = map.entities.find((x) => x.id === li.dataset.id);
   if (entity) select(entity, null, true);
+});
+$('#left').addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).dataset.id) {
+    e.preventDefault();
+    (e.target as HTMLElement).click();
+  }
+});
+$('#open').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    $('#file').click();
+  }
 });
 $<HTMLInputElement>('#file').onchange = (e) => {
   const file = (e.target as HTMLInputElement).files?.[0];

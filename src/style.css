@@ -103,3 +103,4 @@ input[type='search'] { width: 100%; padding: 6px 8px; background: var(--panel-2)
   section.grow { min-height: 0; }
   #entity-list { max-height: 50vh; }
 }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
