@@ -49,10 +49,13 @@ export function validate(m: ValidateInput): Issue[] {
   for (const e of m.entities) {
     const p = e.position;
     if (!p) continue;
-    if (p.x < 0 || p.y < 0 || p.x >= m.width || p.y >= m.depth || p.z < 0 || p.z >= m.layers) {
+    const rotated = e.orientation === 90 || e.orientation === 270;
+    const fx = rotated ? e.footprint.y : e.footprint.x;
+    const fy = rotated ? e.footprint.x : e.footprint.y;
+    if (p.x < 0 || p.y < 0 || p.x + fx > m.width || p.y + fy > m.depth || p.z < 0 || p.z >= m.layers) {
       issues.push({
         severity: 'error',
-        message: `${e.template} at (${p.x}, ${p.y}, ${p.z}) is outside the map.`,
+        message: `${e.template} at (${p.x}, ${p.y}, ${p.z}) ${fx > 1 || fy > 1 ? ` with a ${fx}×${fy} footprint` : ''} is outside the map.`,
         entityId: e.id,
       });
       continue;
