@@ -1,0 +1,105 @@
+import type { EntityCategory, MapEntity, TimeField, Vec3 } from './types';
+
+const CATEGORY_RULES: [RegExp, EntityCategory][] = [
+  [/WaterSource|Badwater|WaterDump/i, 'water'],
+  [/StartingLocation/i, 'start'],
+  [/Dynamite|Detonat|Explosive/i, 'explosive'],
+  [/^Ruin/i, 'ruin'],
+  [/Bush|Spadderdock|Cattail/i, 'bush'],
+  [/^(Pine|Birch|Oak|Maple|ChestnutTree|Mangrove|Tree)|Tree$/i, 'tree'],
+  [/Warehouse|Tank|Pile|Stockpile/i, 'storage'],
+];
+
+/** Footprints are not in the file; these come from the game's blueprints. */
+const FOOTPRINTS: Record<string, [number, number, number]> = {
+  ReserveWarehouse: [2, 2, 2],
+  ReserveTank: [2, 2, 2],
+  ReservePile: [2, 2, 1],
+  StartingLocation: [1, 1, 1],
+};
+
+const TIME_KEY = /time|timestamp|detonat|delay|countdown|deadline|cooldown|^day|days$|hours?$/i;
+const NOT_TIME_KEY = /^(Growth|Progress)$/i;
+
+export function categorize(template: string, components: Record<string, unknown>): EntityCategory {
+  for (const [re, cat] of CATEGORY_RULES) if (re.test(template)) return cat;
+  if (Object.keys(components).some((c) => /^WaterSource/.test(c))) return 'water';
+  if (Object.keys(components).some((c) => /Dynamite|Detonat/i.test(c))) return 'explosive';
+  if ('Cuttable' in components || 'Yielder:Cuttable' in components) return 'tree';
+  if (Object.keys(components).some((c) => /Constructi|Building|Workplace/.test(c))) return 'building';
+  return 'other';
+}
+
+export function parseOrientation(value: unknown): number {
+  if (typeof value === 'number') return ((value % 4) + 4) % 4 * 90;
+  if (typeof value === 'string') {
+    const m = /Cw(\d+)/i.exec(value);
+    if (m) return Number(m[1]) % 360;
+  }
+  return 0;
+}
+
+function readCoords(c: unknown): Vec3 | null {
+  if (!c || typeof c !== 'object') return null;
+  const o = c as Record<string, unknown>;
+  if (typeof o.X !== 'number' || typeof o.Y !== 'number') return null;
+  return { x: o.X, y: o.Y, z: typeof o.Z === 'number' ? o.Z : 0 };
+}
+
+function footprintFor(template: string, components: Record<string, unknown>) {
+  const known = FOOTPRINTS[template];
+  if (known) return { x: known[0], y: known[1], z: known[2] };
+  const ruin = /^RuinColumnH(\d+)/.exec(template);
+  if (ruin) return { x: 1, y: 1, z: Number(ruin[1]) };
+  const size = (components.BlockObject as Record<string, unknown> | undefined)?.Size;
+  const s = readCoords(size);
+  if (s) return { x: s.x, y: s.y, z: s.z || 1 };
+  return { x: 1, y: 1, z: 1 };
+}
+
+/** Collects numeric fields whose names look like times (detonation, delays, timestamps). */
+export function findTimeFields(components: Record<string, unknown>): TimeField[] {
+  const out: TimeField[] = [];
+  const walk = (value: unknown, path: string, key: string, depth: number) => {
+    if (depth > 6) return;
+    if (typeof value === 'number') {
+      if (TIME_KEY.test(key) && !NOT_TIME_KEY.test(key)) out.push({ path, value });
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.forEach((v, i) => walk(v, `${path}[${i}]`, key, depth + 1));
+      return;
+    }
+    if (value && typeof value === 'object') {
+      for (const [k, v] of Object.entries(value)) walk(v, path ? `${path}.${k}` : k, k, depth + 1);
+    }
+  };
+  walk(components, '', '', 0);
+  return out;
+}
+
+export function readEntities(raw: unknown): MapEntity[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((e, i) => {
+    const obj = (e ?? {}) as Record<string, unknown>;
+    const template = String(obj.Template ?? obj.TemplateName ?? 'Unknown');
+    let components = (obj.Components ?? {}) as Record<string, unknown>;
+    // Some older saves store components as an array of { Name, ... } objects.
+    if (Array.isArray(components)) {
+      components = Object.fromEntries(
+        (components as Record<string, unknown>[]).map((c, j) => [String(c.Name ?? c.Type ?? j), c]),
+      );
+    }
+    const block = components.BlockObject as Record<string, unknown> | undefined;
+    return {
+      id: String(obj.Id ?? `entity-${i}`),
+      template,
+      category: categorize(template, components),
+      position: readCoords(block?.Coordinates),
+      orientation: parseOrientation(block?.Orientation),
+      footprint: footprintFor(template, components),
+      components,
+      timeFields: findTimeFields(components),
+    };
+  });
+}
