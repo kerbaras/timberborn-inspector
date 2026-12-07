@@ -95,3 +95,11 @@ input[type='search'] { width: 100%; padding: 6px 8px; background: var(--panel-2)
 .status.error { border-color: var(--error); color: var(--error); }
 .hidden { display: none !important; }
 .no-webgl { margin: 40px auto; max-width: 360px; text-align: center; color: var(--muted); }
+@media (max-width: 900px) {
+  html, body { overflow: auto; }
+  #app { height: auto; grid-template: 'head' auto 'stage' 60vh 'right' auto 'left' auto / 1fr; }
+  header { flex-wrap: wrap; padding: 8px 12px; }
+  #right, #left { border: 0; border-top: 1px solid var(--line); overflow: visible; }
+  section.grow { min-height: 0; }
+  #entity-list { max-height: 50vh; }
+}
